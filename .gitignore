@@ -1,0 +1,17 @@
+sim/obj_*
+sim/*.log
+sim/cos_*.txt
+sim/*.dylib
+sim/*.so
+sim/*.dSYM
+model/build
+__pycache__
+*.vcd
+*.fst
+test/sim_build
+test/results.xml
+test/results*.json
+runs
+tt
+sim/results.json
+test/gate_level_netlist.v

@@ -1,0 +1,27 @@
+; SENT (SAE J2716), car sensors. The time between two falling edges is the value: 12 ticks + nibble. Sync: 56 ticks.
+; The timer counts eighths of a tick. Listeners report the measured time: value = round(time / 8) - 12. A reports nothing.
+; A's queue: number of ticks - 6 for every pulse (sync = 50, nibble n = n + 6).
+.name SENT
+.param EIGHTH = 22              ; clocks in an eighth of a tick: 22 = 2.9 us per tick
+.pins d
+.idle1 d
+.pre EIGHTH-1
+.time sy = 368                  ; longer than 46 ticks: sync
+.tag nibble 0
+.tag sync 1
+        jnot roleA first
+tx:     load A fifo wait
+        sys leno
+        edge A d 0 @8
+        edge A d 1 @40
+w:      tick @8 loop l1 w
+        jmp tx
+first:  edge A d 0
+        edge A d 1 keep
+rx:     edge A d 0
+        jif long@sy sync
+        push tc tag=nibble
+        jmp up
+sync:   push imm=0 tag=sync
+up:     edge A d 1 keep
+        jmp rx

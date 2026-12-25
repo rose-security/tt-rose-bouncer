@@ -1,0 +1,86 @@
+; PS/2 keyboard and mouse. A is the device and makes the clock, B is the computer.
+; A's queue: scan codes. B's queue: commands to the device.
+.name PS/2
+.param HALF = round(CLK/25000)              ; 40 us
+.pins clk dat
+.od clk dat
+.idle1 clk dat
+.crc 1 1
+.time h = HALF
+.time inh = HALF * 5 / 2        ; the computer holds the clock low for 100 us before a command
+.tag key 0
+.tag command 1
+.tag parity 2
+start:  sys frame
+        load A imm=0
+        tick @h
+        jnot roleB idle
+        jif txne tell           ; the computer wants to talk
+idle:   jif roleA dev
+hear:   jnot x.clk fell
+        jnot y.clk tell         ; (the middle) the computer pulls the clock
+        jif roleB start2
+        jmp hear
+start2: jif txne tell
+        jmp hear
+dev:    jnot x.clk fell         ; the computer pulls the clock: a command comes
+        jnot txne dev
+        drv A dat 0             ; start bit
+        sys event
+        drv A clk 0 solo @h/2
+fell:   sys event
+        jnot x.dat keyb         ; clock fell while data is low: a key code
+        edge B clk 1 @inh       ; otherwise the computer is asking to send
+        jmp cmd
+tell:   drv B clk 0
+        sys event
+        drv B dat 0 @inh/2
+        edge B clk 1 @inh
+cmd:    load B fifo wait rev
+        sys event
+        set l0 8
+        set crc 0x80000000
+        tick @h
+c:      edge A clk 0 @h
+        bit B:dat
+        edge A clk 1 @h
+        get B:dat fold
+        loop l0 c
+        push r1 tag=command rev
+        edge A clk 0 @h
+        bit B:dat crc
+        edge A clk 1 @h
+        get B:dat crc fold
+        edge A clk 0 @h
+        drv B dat 1             ; stop bit
+        edge A clk 1 @h
+        drv A dat 0 @h/2        ; the device acknowledges
+        edge A clk 0 @h
+        edge A clk 1 @h
+        drv A dat 1 @h/4
+        edge ANY dat 1
+        jif crcok start
+        push imm=0 tag=parity
+        jmp start
+keyb:   drv A dat 0             ; (the middle passes the start bit on before the clock)
+        edge A clk 0 @0
+        load A fifo else=0 rev
+        set l0 8
+        set crc 0x80000000
+k:      edge A clk 1 @h
+        bit A:dat @h/2
+        edge A clk 0 @h
+        get A:dat fold
+        loop l0 k
+        push r0 tag=key rev
+        edge A clk 1 @h
+        bit A:dat crc @h/2
+        edge A clk 0 @h
+        get A:dat crc fold
+        edge A clk 1 @h
+        drv A dat 1 @h/2
+        edge A clk 0 @h
+        edge A clk 1 @h
+        jif crcok start
+        push imm=1 tag=parity
+        jmp start

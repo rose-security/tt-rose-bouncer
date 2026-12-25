@@ -1,0 +1,44 @@
+; NEC infrared remote control, as seen at the output of an IR receiver (idle high). Timer in microseconds.
+; A's queue: 4 bytes (address, ~address, command, ~command), or (1, 0) = repeat code.
+.name NEC infrared
+.pins d
+.idle1 d
+.pre CLK/1000000-1
+.time ld = 9000
+.time u = 562
+.time one = 1687
+.time thr = 3300
+.tag data 0
+.tag repeat 1
+start:  load A fifo wait rev
+        edge A d 0 @one
+        edge A d 1 @ld
+        jif sel0 rpt
+        edge A d 0 @ld/2
+        jnot long@thr isrpt
+        set l1 4
+        jmp go
+by:     load A fifo wait rev
+go:     set l0 8
+        tick @u
+b:      edge A d 1
+        bit A:d @u              ; a 0 starts the next burst here
+        get A:d @one/2
+        jr r0 1 1 long
+        edge A d 0
+        tick @u/2
+        jmp nx
+long:   edge A d 0 @one
+        tick @u
+nx:     loop l0 b
+        push r0 tag=data rev
+        loop l1 by2
+        edge A d 1
+        jmp start
+by2:    load A fifo wait rev
+        set l0 8
+        jmp b
+rpt:    edge A d 0 @ld/4
+isrpt:  push imm=0 tag=repeat
+        edge A d 1 @u
+        jmp start

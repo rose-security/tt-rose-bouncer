@@ -1,0 +1,87 @@
+; SD card / MMC command line: 48-bit commands and answers with CRC-7.
+; A's queue: {01, command}, 4 argument bytes. B's queue: {00, command}, 4 bytes. (Commands with a 136-bit answer are not covered.)
+.name SD card command
+.param HALF = 20
+.pins clk cmd
+.idle1 cmd
+.crc 7 0x09
+.tag cmd 0
+.tag arg 1
+.tag resp 2
+.tag crc 3                      ; 1 = correct
+        drv A cmd 1
+        edge A clk 0 @HALF
+start:  load A fifo wait
+        set crc 0
+        set l0 8
+f:      bit A:cmd
+        edge A clk 1 @HALF
+        get A:cmd fold
+        edge A clk 0 @HALF loop l0 f
+        push r0 tag=cmd
+        set l1 4
+c:      load A fifo wait
+        set l0 8
+cb:     bit A:cmd
+        edge A clk 1 @HALF
+        get A:cmd fold
+        edge A clk 0 @HALF loop l0 cb
+        push r0 tag=arg
+        loop l1 c
+        set l0 7
+cc:     bit A:cmd crc
+        edge A clk 1 @HALF
+        get A:cmd crc fold
+        edge A clk 0 @HALF loop l0 cc
+        drv A cmd 1             ; stop bit
+        edge A clk 1 @HALF
+        edge A clk 0 @HALF
+        jif crcok good
+        push imm=0 tag=crc
+        jmp ans
+good:   push imm=1 tag=crc
+ans:    drv A cmd z
+        edge A clk 1 @HALF      ; two clocks without a driver
+        edge A clk 0 @HALF
+        edge A clk 1 @HALF
+        edge A clk 0 @HALF
+        load B fifo else=0xFF
+        set l1 64               ; an answer starts within 64 clocks
+        sys clr1
+        set crc 0
+w:      bit B:cmd
+        edge A clk 1 @HALF
+        get B:cmd
+        edge A clk 0 @HALF
+        jr r1 1 0 got
+        load B fifo else=0xFF
+        loop l1 w
+        jmp done
+got:    set l1 5
+        set l0 7                ; the start bit is already there (a 0 does not change the CRC)
+g:      bit B:cmd
+        edge A clk 1 @HALF
+        get B:cmd fold
+        edge A clk 0 @HALF loop l0 g
+        push r1 tag=resp
+        jlast l1 gd
+        load B fifo else=0xFF
+        set l0 8
+        loop l1 g
+gd:     set l0 7
+gc:     bit B:cmd crc
+        edge A clk 1 @HALF
+        get B:cmd crc fold
+        edge A clk 0 @HALF loop l0 gc
+        drv B cmd 1
+        edge A clk 1 @HALF
+        edge A clk 0 @HALF
+        jif crcok rgood
+        push imm=0 tag=crc
+        jmp done
+rgood:  push imm=1 tag=crc
+done:   drv B cmd z
+        edge A clk 1 @HALF
+        edge A clk 0 @HALF
+        drv A cmd 1
+        jmp start

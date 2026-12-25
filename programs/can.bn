@@ -1,0 +1,109 @@
+; CAN 2.0 A and B: bit stuffing, CRC-15, arbitration, acknowledge, 11 and 29 bit identifiers. A sends, B receives and acknowledges.
+; A full node uses two cores: one as A, one as B.
+; A's queue (left-aligned pieces): id[10:3] | id[2:0] rtr ide | (29 bit ids: id[17:10] | id[9:2] | id[1:0] rtr r1) | r0 dlc[3:0] | data bytes | 0, 0
+.name CAN
+.param BAUD = 500000
+.pins c
+.od c
+.idle1 c
+.line table=0xF0F0 stuff=5 pb=1
+.crc 15 0x4599
+.time bt = CLK / BAUD
+.time sp = CLK / BAUD * 3 / 4
+.time ifs = CLK / BAUD * 9
+.tag id 0
+.tag flags 1                    ; id[2:0] rtr ide
+.tag ext 2
+.tag len 3
+.tag data 4
+.tag ok 5                       ; value 0: acknowledged, 1: no acknowledge
+.tag error 6
+start:  sys frame line track=c
+        set crc 0
+        load A fifo wait
+        sys event
+idle:   tick @ifs               ; 9 quiet bits: the bus is free
+        jnot long@ifs idle
+        jnot x.c idle
+        tick keep @(3) 
+        edge A c 0 @bt          ; start of frame, it counts for stuffing and CRC
+        get A:c line crc last fold @sp   ; 'crc' only means: do not move on to the next bit of the queue
+        tick @bt
+        set l0 8
+b1:     bit A:c line
+        get A:c line last fold arb @sp
+        tick @bt loop l0 b1
+        push r0 tag=id
+        load A fifo wait
+        sys clr0
+        set l0 5
+b2:     bit A:c line
+        get A:c line last fold arb @sp
+        tick @bt loop l0 b2
+        push r0 tag=flags
+        jr r0 1 0 std
+        set l1 2                ; 29 bit identifier: 18 more bits, rtr, r1
+b3a:    load A fifo wait
+        set l0 8
+b3:     bit A:c line
+        get A:c line last fold arb @sp
+        tick @bt loop l0 b3
+        push r0 tag=ext
+        loop l1 b3a
+        load A fifo wait
+        sys clr0
+        set l0 4
+b4:     bit A:c line
+        get A:c line last fold arb @sp
+        tick @bt loop l0 b4
+        push r0 tag=ext
+std:    load A fifo wait
+        jr r0 2 2 remote        ; a remote frame has a length but no data
+        sys clr0
+        set l0 5
+b5:     bit A:c line
+        get A:c line last fold @sp
+        tick @bt loop l0 b5
+        push r0 tag=len
+        jr r0 0x0F 0 crc
+        sys len0 nibble
+        jr r0 8 0 b6a
+        set l1 8
+b6a:    load A fifo wait
+        set l0 8
+b6:     bit A:c line
+        get A:c line last fold @sp
+        tick @bt loop l0 b6
+        push r0 tag=data
+        loop l1 b6a
+crc:    set l0 15
+b7:     bit A:c line crc
+        get A:c line crc last fold @sp
+        tick @bt loop l0 b7
+        jnot due b8             ; a stuff bit can follow the last CRC bit
+        bit A:c line
+        get A:c line last @sp
+        tick @bt
+b8:     drv A c 1               ; CRC delimiter
+        jif lerr err
+        get A:c @sp
+        tick @bt
+        jnot crcok noack
+        drv B c 0               ; acknowledge
+noack:  get B:c @sp
+        tick @bt
+        drv B c z
+        jr r1 1 1 bad
+        push imm=0 tag=ok
+        jmp start
+bad:    push imm=1 tag=ok
+        jmp start
+remote: sys clr0
+        set l0 5
+b9:     bit A:c line
+        get A:c line last fold @sp
+        tick @bt loop l0 b9
+        push r0 tag=len
+        jmp crc
+err:    push imm=0 tag=error
+        jmp start

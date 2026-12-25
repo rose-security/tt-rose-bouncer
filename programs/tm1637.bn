@@ -1,0 +1,35 @@
+; TM1637 display and key chip: like I2C without addresses, least significant bit first.
+; A's queue: bytes, then (2, 0) = stop.
+.name TM1637
+.param HALF = 120
+.pins clk dio
+.od clk dio
+.idle1 clk dio
+.tag data 0
+.tag nack 1
+.tag end 2
+start:  load A fifo wait rev
+        edge A dio 0 @HALF
+        edge A clk 0 @HALF
+by:     set l0 8
+b:      bit A:dio @(HALF//2)
+        sys event
+        edge A clk 1 @HALF
+        get A:dio
+        choice A clk 0 dio @HALF
+        jmp n
+        jmp stop
+        jmp stop
+n:      loop l0 b
+        push r0 tag=data rev
+        load B imm=0
+        bit B:dio @(HALF//2)
+        edge A clk 1 @HALF
+        get B:dio
+        edge A clk 0 @HALF
+        jr r1 1 0 ok
+        push imm=0 tag=nack
+ok:     load A fifo wait rev
+        jmp by
+stop:   push imm=0 tag=end
+        jmp start

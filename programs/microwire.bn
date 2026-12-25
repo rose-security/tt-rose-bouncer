@@ -1,0 +1,48 @@
+; Microwire (93Cxx EEPROMs): chip select high, start bit 1, opcode, address, then 16 data bits in either direction.
+; A's queue: header byte {op[1:0], address[5:0]}, then 2 data bytes for a write (op 01). B's queue: 2 data bytes for a read (op 10).
+.name Microwire
+.param HALF = 15
+.pins cs sk di do
+.tag head 0
+.tag wdata 1
+.tag rdata 2
+        drv A sk 0
+        drv A di 0
+        edge A cs 0 @HALF
+start:  tick @(HALF*4)
+        load A fifo wait
+        edge A cs 1 @HALF
+        drv A di 1              ; start bit
+        edge A sk 1 @HALF
+        edge A sk 0 @HALF
+        set l0 8
+h:      bit A:di
+        edge A sk 1 @HALF
+        get A:di
+        edge A sk 0 @HALF loop l0 h
+        push r0 tag=head
+        set l1 2
+        jr r0 0xC0 0x80 read
+        jr r0 0xC0 0x40 write
+        jmp stop
+write:  load A fifo wait
+        set l0 8
+w:      bit A:di
+        edge A sk 1 @HALF
+        get A:di
+        edge A sk 0 @HALF loop l0 w
+        push r0 tag=wdata
+        loop l1 write
+        jmp stop
+read:   load B fifo else=0xFF
+        set l0 8
+r:      bit B:do
+        edge A sk 1 @HALF
+        get B:do
+        edge A sk 0 @HALF loop l0 r
+        push r1 tag=rdata
+        loop l1 read
+stop:   edge A cs 0 @HALF
+        drv A di 0
+        drv B do z
+        jmp start

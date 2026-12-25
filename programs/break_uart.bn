@@ -1,0 +1,35 @@
+; Serial frames that start with a long low "break": DMX512 (stage lights).
+; A's queue: (1, 0) = break, then the slots.
+.name DMX512
+.param BAUD = 250000
+.param STOPS = 2
+.param BREAK = 100              ; microseconds
+.param MAB = 12                 ; high time after the break
+.pins d
+.idle1 d
+.time bt = CLK / BAUD
+.time st = CLK / BAUD * STOPS
+.time br = CLK / 1000000 * BREAK
+.time ma = CLK / 1000000 * MAB
+.tag data 0
+.tag break 1
+frame:  sys frame
+        load A fifo wait rev
+        edge A d 0 @st
+first:  set l0 8
+b:      tick @bt
+        bit A:d
+        get A:d @bt/2
+        loop l0 b
+        tick @bt
+        jif sel0 brk            ; only the sender of a break goes there: it leaves the line low
+        drv A d 1
+brk:    tick keep @bt/2
+        jnot x.d isbrk
+        push r0 tag=data rev
+        jmp frame
+isbrk:  edge A d 1 @br          ; the stop bit is missing: this is a break, wait for its end
+        push imm=0 tag=break
+        load A fifo wait rev
+        edge A d 0 @ma
+        jmp first

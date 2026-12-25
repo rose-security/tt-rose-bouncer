@@ -1,0 +1,166 @@
+; MIL-STD-1553B (aircraft, spacecraft), 1 Mbit/s, on the two receiver wires of a transceiver (both low = quiet).
+; A is the bus controller, B the remote terminal. One message: command [data ...], then status [data ...] from B.
+; A's queue: high byte, low byte of every word, then (1, 0). B's queue: for every message it hears the words of its answer and (1, 0),
+; or only (1, 0) for no answer. Runs at 60 MHz: 60 clocks per bit.
+.name MIL-STD-1553
+.need CLK == 60000000
+.param DR = 10
+.pins p n
+.line table=0x1212              ; 1 = high low, 0 = low high
+.crc 1 1
+.timeout 900                    ; 15 us without an answer
+.tag cmdh 0
+.tag cmdl 1
+.tag statush 2
+.tag statusl 3
+.tag adatah 4
+.tag adatal 5
+.tag bdatah 6
+.tag bdatal 7
+.tag parity 8
+start:  sys frame line release
+        load A fifo wait
+        jif roleA a0
+        edge ANY p 1
+        jnot x.p b1             ; the middle: it came from B's side
+        jmp a1
+a0:     edge A p 1 @255
+        drv A n 0
+a1:     edge A p 0 @90          ; command sync: high, then low
+        drv A n 1
+        tick @80
+ca:     set l0 8
+        set crc 0x80000000
+ca1:    bit A:p line=0 diff @DR
+        get A:p line=0 @25
+        bit A:p line=1 diff @40
+        get A:p line=1 last fold @55
+        tick @60 loop l0 ca1
+        push r0 tag=cmdh
+        load A fifo wait
+        set l0 8
+ca2:    bit A:p line=0 diff @DR
+        get A:p line=0 @25
+        bit A:p line=1 diff @40
+        get A:p line=1 last fold @55
+        tick @60 loop l0 ca2
+        push r0 tag=cmdl
+        bit A:p line=0 crc diff @DR
+        get A:p line=0 crc @25
+        bit A:p line=1 crc diff @40
+        get A:p line=1 last crc fold @55
+        tick @60
+        jif crcok ca3
+        push imm=0 tag=parity
+ca3:
+dan:    load A fifo wait
+        jnot roleA dam
+        jif sel0 dae
+dam:    drv A p 0 @DR
+        drv A n 1               ; data sync: low, then high
+        tick keep @40
+        jnot x.n dae           ; quiet: the message is over
+        edge A p 1 @100
+        drv A n 0
+        tick @80
+da:     set l0 8
+        set crc 0x80000000
+da1:    bit A:p line=0 diff @DR
+        get A:p line=0 @25
+        bit A:p line=1 diff @40
+        get A:p line=1 last fold @55
+        tick @60 loop l0 da1
+        push r0 tag=adatah
+        load A fifo wait
+        set l0 8
+da2:    bit A:p line=0 diff @DR
+        get A:p line=0 @25
+        bit A:p line=1 diff @40
+        get A:p line=1 last fold @55
+        tick @60 loop l0 da2
+        push r0 tag=adatal
+        bit A:p line=0 crc diff @DR
+        get A:p line=0 crc @25
+        bit A:p line=1 crc diff @40
+        get A:p line=1 last crc fold @55
+        tick @60
+        jif crcok da3
+        push imm=0 tag=parity
+da3:
+        jmp dan
+dae:    drv A p z
+        drv A n z
+        jif roleB ans
+        jnot roleA start
+        edge B p 1 tmo
+        jmp b1
+ans:    load B fifo wait
+        jif sel0 start
+        tick @255               ; answer after 4 us
+        edge B p 1 @40
+        drv B n 0
+b1:     edge B p 0 @90
+        drv B n 1
+        tick @80
+sb:     set l0 8
+        set crc 0x80000000
+sb1:    bit B:p line=0 diff @DR
+        get B:p line=0 @25
+        bit B:p line=1 diff @40
+        get B:p line=1 last fold @55
+        tick @60 loop l0 sb1
+        push r1 tag=statush
+        load B fifo wait
+        set l0 8
+sb2:    bit B:p line=0 diff @DR
+        get B:p line=0 @25
+        bit B:p line=1 diff @40
+        get B:p line=1 last fold @55
+        tick @60 loop l0 sb2
+        push r1 tag=statusl
+        bit B:p line=0 crc diff @DR
+        get B:p line=0 crc @25
+        bit B:p line=1 crc diff @40
+        get B:p line=1 last crc fold @55
+        tick @60
+        jif crcok sb3
+        push imm=0 tag=parity
+sb3:
+dbn:    load B fifo wait
+        jnot roleB dbm
+        jif sel0 dbe
+dbm:    drv B p 0 @DR
+        drv B n 1               ; data sync: low, then high
+        tick keep @40
+        jnot x.n dbe           ; quiet: the message is over
+        edge B p 1 @100
+        drv B n 0
+        tick @80
+db:     set l0 8
+        set crc 0x80000000
+db1:    bit B:p line=0 diff @DR
+        get B:p line=0 @25
+        bit B:p line=1 diff @40
+        get B:p line=1 last fold @55
+        tick @60 loop l0 db1
+        push r1 tag=bdatah
+        load B fifo wait
+        set l0 8
+db2:    bit B:p line=0 diff @DR
+        get B:p line=0 @25
+        bit B:p line=1 diff @40
+        get B:p line=1 last fold @55
+        tick @60 loop l0 db2
+        push r1 tag=bdatal
+        bit B:p line=0 crc diff @DR
+        get B:p line=0 crc @25
+        bit B:p line=1 crc diff @40
+        get B:p line=1 last crc fold @55
+        tick @60
+        jif crcok db3
+        push imm=0 tag=parity
+db3:
+        jmp dbn
+dbe:    drv B p z
+        drv B n z
+        jmp start

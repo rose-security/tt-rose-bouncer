@@ -1,0 +1,32 @@
+; SPI mode 0, MSB first, full duplex. A is the controller, B the target.
+; A's queue: one item per byte, then an item with select 2 to end the transfer.
+.name SPI
+.param HALF = 8                 ; clocks per half bit
+.pins cs sck mosi miso
+.idle1 cs
+.tag mosi 0
+.tag miso 1
+.tag end 2
+        drv A cs 1
+        drv A sck 0             ; the clock must be low before cs falls
+start:  sys frame
+        load A fifo wait
+        edge A cs 0 @HALF
+        load B fifo else=0xFF
+        set l0 8
+b:      bit A:mosi B:miso
+        edge A sck 1 @HALF
+s:      get A:mosi B:miso
+        edge A sck 0 @HALF loop l0 b
+        push r0 tag=mosi
+        push r1 tag=miso
+        load A fifo wait        ; next byte, or the end
+        load B fifo else=0xFF
+        set l0 8
+        bit A:mosi B:miso
+        sys event               ; the load may have waited: count the setup time from here
+        choice A sck 1 cs @HALF
+        jmp s                   ; sck rose: first bit of the next byte
+        jmp done                ; cs rose
+done:   push imm=0 tag=end
+        jmp start

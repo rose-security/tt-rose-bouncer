@@ -1,0 +1,87 @@
+; Modbus RTU. The program adds and checks the CRC, and finds the end of a frame by the silence. The timer counts 1/64 of a bit.
+; A's queue (master): the bytes of a request, then (1, 0) for the CRC. B's queue: the same for the answer.
+.name Modbus RTU
+.param BAUD = 19200
+.pins d
+.idle1 d
+.crc 16 0x8005
+.pre round(CLK/BAUD/64)-1
+.time gap = 2464                ; 3.5 characters
+.timeout 2464
+.tag req 0
+.tag resp 1
+.tag end 2                      ; 1 = CRC correct, 0 = wrong or no answer
+        jnot tmo start
+        jif crcok good
+        push imm=0 tag=end
+        jmp next
+good:   push imm=1 tag=end
+next:   jlast l1 start
+        sys frame               ; now the answer
+        set crc 0xFFFF0000
+        set tmo 0xFFFF
+        set l1 1
+        load B fifo wait rev
+        edge B d 0 tmo @128     ; two bits later: every clock has seen the end of the request
+        set tmo 2464
+        jmp b0
+start:  sys frame
+        set crc 0xFFFF0000
+        set l1 2
+        load A fifo wait rev
+        edge A d 0 @gap
+a0:     set l0 8
+a:      tick @64
+        bit A:d
+        get A:d fold @32
+        loop l0 a
+        tick @64
+        drv A d 1
+        tick keep @32           ; middle of the stop bit
+        push r0 tag=req rev
+        load A fifo wait rev
+        jnot roleA a1
+        jif sel0 asum
+a1:     edge A d 0 tmo @64
+        jmp a0
+asum:   set l1 2                ; only the sender comes here: two CRC bytes
+as:     edge A d 0 @64
+        set l0 8
+at:     tick @64
+        bit A:d crc
+        get A:d crc fold @32
+        loop l0 at
+        tick @64
+        drv A d 1
+        push r0 tag=req rev
+        loop l1 as
+        set l1 2
+        edge B d 0 tmo          ; nothing comes: wait for the silence like everybody else
+b0:     set l0 8
+b:      tick @64
+        bit B:d
+        get B:d fold @32
+        loop l0 b
+        tick @64
+        drv B d 1
+        tick keep @32
+        push r1 tag=resp rev
+        load B fifo wait rev
+        jnot roleB b1
+        jif sel0 bsum
+b1:     edge B d 0 tmo @64
+        jmp b0
+bsum:   set l1 2                ; only the sender comes here: two CRC bytes
+bs:     edge B d 0 @64
+        set l0 8
+bt:     tick @64
+        bit B:d crc
+        get B:d crc fold @32
+        loop l0 bt
+        tick @64
+        drv B d 1
+        push r1 tag=resp rev
+        loop l1 bs
+        set l1 1
+        edge A d 0 tmo
+        jmp start

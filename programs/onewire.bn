@@ -1,0 +1,50 @@
+; 1-Wire (Dallas/Maxim). A is the controller. Every slot starts with A pulling low. The timer counts microseconds.
+; A's queue: bytes to write (0xFF to read), (1, 0) = reset. B's queue: bytes B answers; with an empty queue B only listens.
+; Everybody reports the byte that was on the wire.
+.name 1-Wire
+.pins dq
+.od dq
+.idle1 dq
+.pre CLK/1000000-1
+.time rst = 500                 ; at least 480 is required, also with a clock that runs too fast
+.tag byte 0
+.tag reset 1                    ; value 1: a target is present
+next:   load A fifo wait rev
+        edge A dq 0 @10
+        load B fifo else=0xFF rev ; the target's host had time until this first slot of the byte
+        set l0 8
+        jmp slot
+b:      edge A dq 0 @10         ; 10 us recovery
+slot:   jnot roleB a1
+        tick keep @1
+        bit B:dq                ; B pulls low at once if it answers with 0
+a1:     tick keep @6
+        jif sel0 a2             ; a reset stays low
+        jif roleB a2
+        bit A:dq
+a2:     tick keep @11
+        jnot x.dq a3            ; still low on A's side: A writes a 0
+        jif roleB a3
+        drv B dq z              ; the middle now looks at the target's side
+a3:     get A:dq B:dq @15       ; A sees the wire in r1, B in r0, a listener in both
+        jif sel0 r1
+        drv A dq z @60
+        jmp r2
+r1:     drv A dq z @rst
+r2:     edge ANY dq 1
+        jif long@240 reset
+        loop l0 b
+        jif roleA pa
+        push r0 tag=byte rev
+        jmp next
+pa:     push r1 tag=byte rev
+        jmp next
+reset:  drv B dq 0 @30          ; "I am here"
+        get B:dq @70
+        drv B dq z @130
+        jr r1 1 1 none
+        push imm=1 tag=reset
+        jmp r3
+none:   push imm=0 tag=reset
+r3:     tick @rst
+        jmp next

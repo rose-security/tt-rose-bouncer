@@ -1,0 +1,30 @@
+; NES / SNES controller: a latch pulse, then one button per clock (0 = pressed). A is the console, B the controller.
+; A's queue: any item reads the buttons once. B's queue: 2 bytes.
+.name SNES controller
+.param HALF = round(CLK*6/1000000)               ; 6 us
+.param BYTES = 2
+.pins latch clk d
+.idle1 clk d
+.time h = HALF
+.time l = HALF * 2
+.tag data 0
+        drv A clk 1
+        edge A latch 0 @h
+start:  load A fifo wait
+        edge A latch 1 @h
+        load B fifo wait
+        set l1 BYTES
+        edge A latch 0 @l
+by:     set l0 8
+b:      bit B:d
+        edge A clk 0 @h
+        get B:d
+        edge A clk 1 @h
+        loop l0 b
+        push r1 tag=data
+        jlast l1 done
+        load B fifo else=0
+        loop l1 by
+done:
+        drv B d 0
+        jmp start

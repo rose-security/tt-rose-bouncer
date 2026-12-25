@@ -1,0 +1,158 @@
+; I2C, 7-bit addresses, repeated start, clock stretching, arbitration.
+; A's queue: address byte, data bytes, (2, 0x00) = stop, (3, 0xFF) = repeated start then the next address byte.
+; Reading: one item per byte read: 0x00 = acknowledge (read on), 0xFF = last byte.
+.name I2C
+.param HALF = round(CLK/800000)  ; clocks per half bit: 400 kHz
+.param PEC = 0                  ; 1 = SMBus packet error code: the last byte is a CRC-8 over everything
+.pins sda scl
+.od sda scl
+.idle1 sda scl
+.stretch scl
+.takeover                       ; in the middle: after a block, end the target's transfer properly
+.time h = HALF
+.time q = HALF / 4
+.time su = HALF * 3 / 4        ; from a data change to the rising clock, when the host made us wait
+.if PEC
+.crc 8 0x07
+.endif
+.tag addr 0
+.tag reg 1                      ; first byte written after the address
+.tag data 2
+.tag rdata 3
+.tag end 4
+.tag nack 5
+.tag stopped 6                  ; the middle did not let this byte through
+start:  sys frame
+.if PEC
+        set crc 0
+.endif
+        load A fifo wait
+        edge A sda 0 @h         ; START
+again:  edge A scl 0 @h
+; ---- address. The 8th bit is judged while the target still has only 7.
+        set l0 8
+ab:     bit A:sda @q
+        sys event               ; a load may have waited: count the setup time from here
+        edge A scl 1 @su
+.if PEC
+        get A:sda arb fold
+.else
+        get A:sda arb
+.endif
+        jlast l0 aj
+ab1:    choice A scl 0 sda @h
+        jmp ab2                 ; the clock fell: this was a data bit
+        jmp stop
+        jmp restart
+aj:     push r0 tag=addr check  ; B: not my address? The rule turns me into a listener
+        jnot blocked ab1
+        jmp cut
+ab2:    loop l0 ab
+        push r0 tag=addr
+        load B imm=0x00
+        bit B:sda @q
+        edge A scl 1 @h
+        get B:sda               ; acknowledge
+        edge A scl 0 @h
+        jr r1 1 0 acked
+        push imm=0 tag=nack
+acked:  set l1 1                ; 1: the next byte is the register number
+        jr r0 1 1 rd
+; ---- write
+wr:     load A fifo wait
+        set l0 8
+wb:     bit A:sda @q
+        sys event
+        edge A scl 1 @su
+        get A:sda arb
+        jlast l0 wj
+wb1:    choice A scl 0 sda @h
+        jmp wb2
+        jmp stop
+        jmp restart
+wj:     jlast l1 wjr
+        push r0 tag=data check
+        jnot blocked wb1
+        jmp cut
+wjr:    push r0 tag=reg check
+        jnot blocked wb1
+        jmp cut
+wb2:
+.if PEC
+        sys fold0               ; only now it is sure that this was a data bit, not a stop or a restart
+.endif
+        loop l0 wb
+        jlast l1 wr1
+        push r0 tag=data
+        jmp wack
+wr1:    push r0 tag=reg
+        set l1 2
+wack:   load B imm=0x00
+        bit B:sda @q
+        edge A scl 1 @h
+        get B:sda
+        edge A scl 0 @h
+        jr r1 1 0 wr
+        push imm=1 tag=nack
+        jmp wr
+; ---- read
+rd:     jnot roleB rd1
+        jif txne rd1
+        drv B scl 0 solo        ; the target has no data yet: hold the clock low
+        load B fifo wait
+        bit B:sda
+        sys event
+        tick @q
+        drv B scl z solo
+        jmp rd2
+rd1:    load B fifo else=0xFF
+rd2:    set l0 8
+rb:     bit B:sda @q
+        edge A scl 1 @h
+.if PEC
+        get B:sda fold
+.else
+        get B:sda
+.endif
+        edge A scl 0 @h loop l0 rb
+        push r1 tag=rdata
+        load A fifo wait
+        bit A:sda @q
+        sys event
+        edge A scl 1 @su
+        get A:sda
+        edge A scl 0 @h
+        set l1 2
+        jr r0 1 0 rd
+        jmp wr                  ; after the last byte only stop or repeated start can follow
+restart: load A fifo wait
+        jmp again
+stop:
+.if PEC
+        jif crcok pok
+        push imm=2 tag=end      ; wrong checksum
+        jmp start
+pok:
+.endif
+        push imm=0 tag=end
+        jmp start
+; ---- blocked: I am now the controller on the target's side. It has 7 of 8 bits and no acknowledge clock. Send STOP.
+; The target has 7 bits now, and a STOP needs one more clock. That 8th bit is always the opposite of the forbidden one:
+; the forbidden byte never appears on the target's wires, not even without its acknowledge clock.
+cut:    push r0 tag=stopped      ; report the byte that was stopped
+        jr r0 1 1 cut0
+        drv A sda 1 @q
+        edge A scl 1 @su        ; a 1, then
+        edge A sda 0 @su        ; START, then
+        edge A scl 0 @su
+cut0:   drv A sda 0 @q
+        edge A scl 1 @h
+        edge A sda 1 @su        ; STOP
+        sys listen              ; now only watch the controller, until it ends its transfer too
+w:      edge A scl 1
+        choice A scl 0 sda
+        jmp w
+        jmp blkend              ; STOP
+        jmp start               ; repeated START: the middle passes it on as a new START
+blkend: push imm=1 tag=end
+        jmp start

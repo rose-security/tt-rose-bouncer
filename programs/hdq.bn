@@ -1,0 +1,96 @@
+; One wire, every bit starts with a falling edge, a short low is a 1 and a long low is a 0.
+; HDQ (Texas Instruments battery gauges) and Joybus (N64 / GameCube controllers). The timer counts 1/UNIT seconds.
+; A's queue: ABYTES bytes per frame. B's queue: its answers. HDQ: the last bit of A's byte says who sends the next one.
+.name HDQ
+.param UNIT = 1000000           ; timer units per second
+.param ONE = 40                 ; end of a short low
+.param MID = 65                 ; sample here
+.param ZERO = 115               ; end of a long low
+.param PER = 215                ; bit time
+.param BREAK = 250              ; low time before a frame, 0 = none
+.param GAP = 60                 ; high time before a frame and between question and answer
+.param STOP = 0                 ; 1 = a stop bit (short low) ends every message
+.param BBYTES = 1               ; bytes B answers
+.param RW = 1                   ; 1 = the last bit of A's byte is 1 for a write by A
+.param LSB = 1
+.pins d
+.od d
+.idle1 d
+.pre round(CLK/UNIT)-1
+.tag cmd 0
+.tag wdata 1
+.tag rdata 2
+start:  sys frame
+.if LSB
+        load A fifo wait rev
+.else
+        load A fifo wait
+.endif
+.if BREAK
+        edge A d 0 @GAP
+        edge A d 1 @BREAK
+.endif
+        set l0 8
+        edge A d 0 @GAP
+        jmp a1
+a:      edge A d 0 @PER
+a1:     bit A:d @ONE            ; a 1 lets go here, a 0 stays low
+        get A:d @MID
+        edge A d 1 keep @ZERO   ; everybody waits until the wire is really high
+        loop l0 a
+.if STOP
+        edge A d 0 @PER
+        edge A d 1 keep @ONE
+        tick keep @MID
+.endif
+.if LSB
+        push r0 tag=cmd rev
+.else
+        push r0 tag=cmd
+.endif
+.if RW
+        jr r0 1 1 wr
+.endif
+        set l1 BBYTES
+        tick keep @PER          ; the last bit is over
+rd:
+.if LSB
+        load B fifo wait rev
+.else
+        load B fifo wait
+.endif
+        set l0 8
+b:      edge B d 0 @GAP
+        bit B:d @ONE
+        get B:d @MID
+        edge B d 1 keep @ZERO
+        tick keep @(PER-GAP)
+        sys event
+        loop l0 b
+.if LSB
+        push r1 tag=rdata rev
+.else
+        push r1 tag=rdata
+.endif
+        loop l1 rd
+.if STOP
+        edge B d 0 @GAP
+        edge B d 1 keep @(ONE*2)
+        tick keep @ZERO
+.endif
+        jmp start
+.if RW
+wr:     load A fifo wait rev
+        tick keep @PER
+        sys event
+        set l0 8
+w:      edge A d 0 @GAP
+        bit A:d @ONE
+        get A:d @MID
+        edge A d 1 keep @ZERO   ; everybody waits until the wire is really high
+        tick keep @(PER-GAP)
+        sys event
+        loop l0 w
+        push r0 tag=wdata rev
+        jmp start
+.endif

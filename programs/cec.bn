@@ -1,0 +1,43 @@
+; HDMI CEC (TV remote control bus). The timer counts US microseconds. A sends, B acknowledges (a rule on the header can turn B into a listener).
+; A's queue: bytes, the last one with select 1 (end of message).
+.name HDMI CEC
+.pins c
+.od c
+.idle1 c
+.param US = (4 if CLK <= 64000000 else 3) ; timer unit in microseconds (the divider ends at 256)
+.pre CLK/1000000*US-1
+.time bt = 2400/US                  ; 2.4 ms; a quarter of it is the short low
+.time ze = 1500/US                  ; 1.5 ms
+.time sl = 3700/US                  ; 3.7 ms
+.time sh = 4500/US                 ; 4.5 ms
+.tag data 0
+.tag ack 1                      ; 0 = acknowledged
+start:  sys frame
+        load A fifo wait
+        edge A c 0 @bt
+        edge A c 1 keep @sl
+        edge A c 0 @sh
+by:     set l0 8
+b:      bit A:c @bt/4
+        get A:c @bt/2
+        edge A c 1 keep @ze
+        edge A c 0 @bt
+        loop l0 b
+        push r0 tag=data
+        jnot sel0 e             ; end of message bit
+        drv A c 1 solo @bt/4
+e:      get A:c @bt/2
+        edge A c 1 keep @ze
+        edge A c 0 @bt          ; acknowledge bit
+        sys clr1
+        drv B c 0 solo          ; B pulls before A lets go
+        drv A c 1 solo @bt/4
+        drv B c 0 @bt/4
+        get B:c @bt/2
+        edge B c 1 @ze
+        tick keep @(200/US)           ; let the wires rise before the middle turns round
+        push r1 tag=ack
+        jr r0 1 1 start
+        load A fifo wait
+        edge A c 0 @bt         ; 2.4 ms after the last falling edge
+        jmp by

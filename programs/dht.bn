@@ -1,0 +1,35 @@
+; DHT22 / AM2302 humidity sensor: A asks, B answers 40 bits. The length of the high pulse carries the bit. Timer in microseconds.
+; A's queue: any item starts a reading. B's queue: 5 bytes.
+.name DHT22
+.pins d
+.od d
+.idle1 d
+.pre CLK/1000000-1
+.time req = 1000
+.tag data 0
+start:  load A fifo wait
+        edge A d 0 @50
+        edge A d 1 @req
+        tick @8                 ; let the line rise
+        edge B d 0 @22
+        edge B d 1 @80
+        edge B d 0 @80
+        tick @50
+        set l1 5
+by:     load B fifo else=0
+        set l0 8
+b:      edge B d 1
+        bit B:d @26             ; a 0 ends the pulse here
+        get B:d @45
+        jr r1 1 1 one
+        edge B d 0
+        tick @31                ; 26 + 50 - 45
+        jmp nx
+one:    edge B d 0 @70
+        tick @50
+nx:     loop l0 b
+        push r1 tag=data
+        loop l1 by
+        edge B d 1
+        tick @8                 ; let the line rise on both sides
+        jmp start

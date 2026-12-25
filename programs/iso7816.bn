@@ -1,0 +1,40 @@
+; ISO 7816-3 smart card, T = 0: characters with even parity. The receiver pulls the line low half a bit after the parity bit if the parity is wrong.
+; One direction: A talks. The host sends a byte again when it sees "nack".
+.name ISO 7816
+.param ETU = round(CLK*93/1000000) ; 372 periods of a 4 MHz card clock
+.param ODD = 0                  ; 1: wrong parity on purpose (test)
+.pins d
+.od d
+.idle1 d
+.crc 1 1
+.time bt = ETU
+.time b3 = ETU * 3
+.time b4 = ETU * 3 / 2
+.time b2 = ETU * 2
+.tag data 0
+.tag nack 1
+frame:  sys frame
+        load A fifo wait rev
+        edge A d 0 @b3
+        set l0 8
+        set crc (0x80000000 if ODD else 0)
+b:      tick @bt
+        bit A:d
+        get A:d fold @bt/2
+        loop l0 b
+        push r0 tag=data rev
+        tick @bt
+        bit A:d crc
+        get A:d crc fold @bt/2
+        tick @bt
+        drv A d 1               ; guard time
+        drv B d z @bt/4
+        jif crcok ok
+        drv B d 0 solo @bt/2    ; error signal
+ok:     sys clr1
+        get B:d @bt
+        edge B d 1 keep @b4     ; wait until the line is really high again
+        tick keep @b2
+        jr r1 1 1 frame
+        push imm=0 tag=nack
+        jmp frame

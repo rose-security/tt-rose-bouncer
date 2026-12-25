@@ -1,0 +1,29 @@
+; HX711 scale chip: the data line falls when a sample is ready, then 24 bits and 1 to 3 extra clocks (gain). A reads, B is the HX711.
+; A's queue: number of extra clocks per sample. B's queue: 3 bytes per sample.
+.name HX711
+.param HALF = 60
+.pins sck dt
+.idle1 dt
+.tag data 0
+        edge A sck 0 @HALF
+start:  load A fifo wait        ; how many extra clocks
+        sys leno                ; only A knows; B and listeners see it on the wire
+        load B fifo wait
+        edge B dt 0 @(HALF*4)
+        set l1 3
+        tick @HALF
+by:     set l0 8
+b:      edge A sck 1 @HALF
+        bit B:dt
+        edge A sck 0 @HALF
+        get B:dt
+        loop l0 b
+        jlast l1 last
+        push r1 tag=data
+        load B fifo wait
+        loop l1 by
+last:   push r1 tag=data
+        edge A sck 1 @HALF
+        drv B dt 1
+        edge A sck 0 @HALF
+        jmp start

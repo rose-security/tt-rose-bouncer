@@ -1,0 +1,67 @@
+; MDIO, IEEE 802.3 clause 22 (Ethernet PHY registers). A is the MAC, B the PHY.
+; A's queue: 2 header bytes {01, op, phy, reg, 10}, for writes (op = 01) 2 data bytes. B's queue: 2 data bytes for a read (op = 10).
+.name MDIO
+.param HALF = 15
+.pins mdc mdio
+.idle1 mdio
+.tag head 0                     ; {01, op, phy[4:1]}
+.tag reg 1                      ; {phy[2:0], reg}
+.tag wdata 2
+.tag rdata 3
+        edge A mdc 0 @HALF
+start:  tick @HALF
+        load A fifo wait
+        tick @HALF
+        set l0 32               ; preamble: 32 ones
+        drv A mdio 1
+p:      edge A mdc 1 @HALF
+        edge A mdc 0 @HALF loop l0 p
+        set l0 8
+        set l1 2
+h:      bit A:mdio
+        edge A mdc 1 @HALF
+        get A:mdio
+        edge A mdc 0 @HALF loop l0 h
+        push r0 tag=head
+        load A fifo wait
+        jrn r0 0x30 0x20 g
+        set l1 1                ; 1 = read
+g:      set l0 6
+r:      bit A:mdio
+        edge A mdc 1 @HALF
+        get A:mdio
+        edge A mdc 0 @HALF loop l0 r
+        push r0 tag=reg
+        jlast l1 read
+        set l0 2                ; write: the turnaround bits 10 come from A
+t:      bit A:mdio
+        edge A mdc 1 @HALF
+        get A:mdio
+        edge A mdc 0 @HALF loop l0 t
+wb:     load A fifo wait
+        set l0 8
+w:      bit A:mdio
+        edge A mdc 1 @HALF
+        get A:mdio
+        edge A mdc 0 @HALF loop l0 w
+        push r0 tag=wdata
+        loop l1 wb
+        drv A mdio z
+        jmp start
+read:   drv A mdio z            ; one clock without a driver, one clock B drives 0
+        edge A mdc 1 @HALF
+        edge A mdc 0 @HALF
+        drv B mdio 0
+        edge A mdc 1 @HALF
+        edge A mdc 0 @HALF
+        set l1 2
+rb:     load B fifo else=0xFF
+        set l0 8
+d:      bit B:mdio
+        edge A mdc 1 @HALF
+        get B:mdio
+        edge A mdc 0 @HALF loop l0 d
+        push r1 tag=rdata
+        loop l1 rb
+        drv B mdio z
+        jmp start

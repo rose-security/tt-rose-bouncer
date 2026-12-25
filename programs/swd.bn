@@ -1,0 +1,87 @@
+; ARM Serial Wire Debug. A is the probe, B the target. Bits are sent least significant first.
+; The probe changes data after the falling clock edge, the target after the rising edge. Both sample at the rising edge.
+; A's queue: request byte (start, APnDP, RnW, A2, A3, parity, stop, park), for writes 4 data bytes.
+;   Any byte that is no request just makes 8 clocks: 0x00 = idle, 0xFF = part of a line reset, 0x9E 0xE7 = JTAG-to-SWD switch.
+; B's queue: acknowledge (1 = OK), for reads 4 data bytes.
+.name SWD
+.param HALF = 15
+.pins clk dio
+.idle1 dio
+.crc 1 1
+.tag request 0
+.tag ack 1                      ; first bit on the left: 4 = OK, 2 = wait, 1 = fault
+.tag wdata 2
+.tag rdata 3
+.tag parity 4                   ; parity error
+        drv A dio 1
+        edge A clk 0 @HALF      ; everybody waits here until the probe drives the clock
+start:  load A fifo wait rev
+        set l0 8
+r:      bit A:dio
+        edge A clk 1 @HALF
+        get A:dio
+        edge A clk 0 @HALF
+        jif roleA r2
+        jr r0 1 1 r2            ; a 1: go on
+        jlast l0 r2
+        jr r0 0xFF 0 start      ; idle zeros: look again for the start bit
+r2:     loop l0 r
+        jrn r0 0x83 0x81 start  ; not start = 1, stop = 0, park = 1
+        push r0 tag=request rev
+        sys clr1
+        drv A dio z
+        load B fifo wait rev
+        set l0 3
+        set crc 0
+        edge A clk 1 @HALF      ; turnaround: one clock without a driver
+k:      bit B:dio
+        edge A clk 0 @HALF
+        edge A clk 1 @HALF
+        get B:dio
+        loop l0 k
+        push r1 tag=ack
+        set l1 4
+        jrn r1 7 4 turn         ; wait or fault: no data
+        jr r0 0x20 0x20 rd
+        drv B dio z             ; write: turnaround, then the probe sends
+        edge A clk 0 @HALF
+        edge A clk 1 @HALF
+        drv A dio z             ; (the middle turns round here)
+        edge A clk 0 @HALF
+wb:     load A fifo wait rev
+        set l0 8
+w:      bit A:dio
+        edge A clk 1 @HALF
+        get A:dio fold
+        edge A clk 0 @HALF loop l0 w
+        push r0 tag=wdata rev
+        loop l1 wb
+        bit A:dio crc
+        edge A clk 1 @HALF
+        get A:dio crc fold
+        edge A clk 0 @HALF
+        jif crcok start
+        push imm=0 tag=parity
+        jmp start
+rd:     load B fifo wait rev
+        set l0 8
+d:      bit B:dio
+        edge A clk 0 @HALF
+        edge A clk 1 @HALF
+        get B:dio fold
+        loop l0 d
+        push r1 tag=rdata rev
+        loop l1 rd
+        bit B:dio crc
+        edge A clk 0 @HALF
+        edge A clk 1 @HALF
+        get B:dio crc fold
+        jif crcok turn
+        push imm=0 tag=parity
+turn:   drv B dio z
+        edge A clk 0 @HALF
+        edge A clk 1 @HALF
+        drv A dio z
+        edge A clk 0 @HALF
+        drv A dio 1
+        jmp start

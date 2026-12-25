@@ -1,0 +1,23 @@
+; JTAG (IEEE 1149.1). A is the debugger, B the device. Data changes after the falling clock edge and is taken at the rising edge.
+; A's queue: for every 4 clocks one byte {tms, tdi, tms, tdi, ...}. B's queue: for every 4 clocks one byte {tdo, 0, tdo, 0, ...}.
+.name JTAG
+.param HALF = 15
+.pins tck tms tdi tdo
+.idle1 tms tdi tdo
+.tag in 0                       ; {tms, tdi} of 4 clocks
+.tag tdo 1                      ; tdo of 8 clocks
+        edge A tck 0 @HALF
+start:  set l1 2
+g:      load A fifo wait
+        load B fifo else=0xFF
+        set l0 4
+b:      bit A:tms B:tdo
+        get A:tms @HALF/2
+        bit A:tdi
+        edge A tck 1 @HALF
+        get A:tdi B:tdo
+        edge A tck 0 @HALF loop l0 b
+        push r0 tag=in
+        loop l1 g
+        push r1 tag=tdo
+        jmp start

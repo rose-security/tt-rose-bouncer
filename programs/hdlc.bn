@@ -1,0 +1,50 @@
+; HDLC / SDLC on two wires (clock, data): flags, zero insertion. The host computer supplies the bytes and the check sequence.
+; A's queue: bytes, then (1, 0) = end of frame.
+.name HDLC
+.param HALF = 20
+.pins clk d
+.idle1 d
+.line table=0xF0F0 stuff=5 ones
+.tag data 0
+.tag end 1
+        edge A clk 0 @HALF
+frame:  sys frame line clr0
+        edge A clk 0 rdy @HALF  ; A waits for work
+        load A imm=0x7E
+        set l0 8
+f:      bit A:d
+        edge A clk 1 @HALF
+        get A:d
+        edge A clk 0 @HALF
+        jif roleA f1
+        jr r0 0xFF 0x7E by      ; receivers look for the flag at any position
+        jmp f
+f1:     loop l0 f
+by:     load A fifo wait rev
+        set l0 8
+        jnot roleA b
+        jif sel0 fin
+b:      bit A:d line
+        edge A clk 1 @HALF
+        get A:d line last
+        edge A clk 0 @HALF
+        jif lerr flag           ; six ones: this is a flag
+        loop l0 b
+        push r0 tag=data rev
+        jmp by
+flag:   edge A clk 1            ; the last bit of the flag
+        edge A clk 0
+        push imm=0 tag=end
+        jmp frame
+fin:    jnot due g
+        bit A:d line
+        edge A clk 1 @HALF
+        get A:d line last
+        edge A clk 0 @HALF
+g:      load A imm=0x7E
+h:      bit A:d
+        edge A clk 1 @HALF
+        get A:d
+        edge A clk 0 @HALF loop l0 h
+        push imm=0 tag=end
+        jmp frame

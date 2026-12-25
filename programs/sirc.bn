@@ -1,0 +1,32 @@
+; Sony SIRC infrared, 12 bits, as seen at the output of an IR receiver (idle high). Timer in microseconds.
+; A's queue: command (7 bits), device (5 bits).
+.name Sony SIRC
+.pins d
+.idle1 d
+.pre CLK/1000000-1
+.line table=0x0F0F              ; a 1 keeps the line low
+.time ld = 2400
+.time u = 600
+.time gap = 10000
+.time u15 = 900
+.tag command 0                  ; value * 2
+.tag device 1                   ; value * 8
+start:  load A fifo wait rev
+        edge A d 0 @gap
+        edge A d 1 @ld
+        sys clr0
+        set l1 2
+        set l0 7
+b:      edge A d 0 @u
+        bit A:d line=0 @u       ; a 0 ends the burst here
+        get A:d line=0 last @u15
+        edge A d 1 @ld/2
+        loop l0 b
+        jlast l1 dev
+        push r0 tag=command rev
+        load A fifo wait rev
+        sys clr0
+        set l0 5
+        loop l1 b
+dev:    push r0 tag=device rev
+        jmp start

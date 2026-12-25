@@ -1,0 +1,61 @@
+; Serial line (UART): start bit, data bits, optional parity, stop bits. One direction: A talks, B hears.
+; Two cores with swapped roles make a full-duplex link.
+.name UART
+.param BAUD = 115200
+.param BITS = 8
+.param PARITY = 0               ; 0 none, 1 even, 2 odd
+.param STOP2 = 0                ; 1: two stop bits
+.param INV = 0                  ; 1: idle low (RS-232 levels, SBUS)
+.pins d
+.if INV == 0
+.idle1 d
+.line table=0xF0F0
+.else
+.line table=0x0F0F
+.endif
+.if PARITY
+.crc 1 1
+.endif
+.time bt = CLK / BAUD
+.time st = CLK / BAUD * (2 if STOP2 else 1)
+.tag data 0
+.tag bad 1                      ; stop bit missing
+.tag parity 2                   ; parity wrong
+frame:  sys frame
+        load A fifo wait rev
+        edge A d INV @st        ; start bit; the stop bit of the last frame lasts at least this long
+        set l0 BITS
+.if PARITY
+        set crc (0x80000000 if PARITY == 2 else 0)
+.endif
+b:      tick @bt                ; T = 0 at the start of each data bit
+        bit A:d line=0
+.if PARITY
+        get A:d line=0 last fold @bt/2
+.else
+        get A:d line=0 last @bt/2
+.endif
+        loop l0 b
+.if PARITY
+.if BITS == 8
+        push r0 tag=data rev
+.endif
+        tick @bt
+        bit A:d line=0 crc
+        get A:d line=0 last fold @bt/2
+.if BITS == 7
+        push r0 tag=data rev    ; 7 data bits and the parity bit on top
+.endif
+        jif crcok pok
+        push imm=0 tag=parity
+pok:
+.else
+        push r0 tag=data rev
+.endif
+        tick @bt
+        drv A d (1-INV)         ; stop bit
+        get A:d @bt/2
+        jr r0 1 (1-INV) frame
+        push r0 tag=bad
+        edge ANY d (1-INV)      ; wait for the line to come back
+        jmp frame

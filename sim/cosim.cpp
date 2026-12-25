@@ -1,0 +1,133 @@
+// Lockstep check: random programs on the RTL cluster (Verilator) and on the independent model, compared every cycle.
+// usage: cosim <seed> <runs> <cycles per run>
+#include "Vbn_cluster.h"
+#include "Vbn_cluster___024root.h"
+#include "../model/model.hpp"
+#include <cstdio>
+#include <cstdlib>
+#include <random>
+#include <vector>
+#include <string>
+#include <map>
+#ifndef NC
+#define NC 4
+#endif
+using namespace std; using namespace bouncer;
+typedef Vbn_cluster V;
+static mt19937_64 rg;
+static uint32_t rnd(uint32_t n) { return rg() % n; }
+static bool chance(int pct) { return (int)rnd(100) < pct; }
+
+static uint32_t rts() { return chance(70) ? rnd(chance(70) ? 12 : 60) : 256 | rnd(4) << 2 | rnd(4); }
+static uint32_t rinstr(int len) {
+  uint32_t w = (uint32_t)rg(), t = rnd(len) << 9;
+  switch (rnd(30)) {
+    case 0: { uint32_t b = 1u << rnd(19); if (b == 1 && !chance(5)) b = 2; if (chance(30)) b |= 1u << (1 + rnd(14)); return b | rnd(4) << 8; }
+    case 1: case 2: case 3: case 4: case 5: return 1u << 28 | (w & 0x0FBC0000) | (chance(10) ? 1u << 22 : 0) | t | rts();
+    case 6: case 7: return 2u << 28 | (w & 0x0F1C0000) | t | rts();
+    case 8: case 9: case 10: case 11: return 3u << 28 | (w & 0x0FFF0000 & (chance(50) ? ~0u : ~(1u << 21 | 1u << 18))) | rts();
+    case 12: case 13: case 14: case 15: return 4u << 28 | (w & 0x0FFFE000 & (chance(75) ? ~(1u << 13) : ~0u)) | rts();
+    case 16: case 17: { w = 5u << 28 | (w & 0x0FA00000) | rts(); return w | (((w >> 24) + 1 + rnd(3)) & 3) << 19; }
+    case 18: case 19: return 6u << 28 | (w & 0x0EC003FF) | (w & 0x01000000 & (chance(20) ? ~0u : 0));
+    case 20: case 21: return 7u << 28 | (w & 0x0FF000FF) | (chance(10) ? 1u << 19 : 0);
+    case 22: case 23: return 8u << 28 | (w & 0x0FF00000) | t | rts() | (w & 0x00600000);
+    case 24: return 9u << 28 | (w & 0x0DFE00FF) | t;
+    case 25: case 26: case 27: {
+      uint32_t d = rnd(16), v = w & 0xFFFF;
+      if (d <= 3) v = rnd(40);
+      if (d == 4) v = 20 + rnd(300);
+      if (d == 5) v = chance(70) ? 0 : rnd(4);
+      if (d == 6 || d == 7) v = rnd(6);
+      if (d == 14 && chance(60)) v &= 0x01F;
+      return 10u << 28 | d << 24 | v;
+    }
+    case 28: return 11u << 28 | (w & 0x0FE00000) | rts();
+    default: return (12 + rnd(4)) << 28 | (w & 0x0FFFFFFF);
+  }
+}
+
+int main(int argc, char** argv) {
+  uint64_t seed = argc > 1 ? strtoull(argv[1], 0, 0) : 1;
+  int runs = argc > 2 ? atoi(argv[2]) : 100, cycles = argc > 3 ? atoi(argv[3]) : 3000;
+  uint64_t total = 0; map<int, uint64_t> cov, rolecov;
+  for (int run = 0; run < runs; run++) {
+    uint64_t s = seed * 1000003ull + run; rg.seed(s);
+    VerilatedContext cx; cx.commandArgs(argc, argv); cx.randReset(0);
+    V* v = new V(&cx); Model m(NC); m.reset();
+    v->clk = 0; v->rst_n = 0; v->bus_we = v->bus_rp = v->bus_re = 0; v->log_push = 0; v->uo_pad = 0; v->eval();
+    v->clk = 1; v->eval(); v->clk = 0; v->rst_n = 1; v->eval();
+    struct W { uint16_t a; uint32_t d; }; vector<W> q;
+    vector<vector<uint32_t>> prog(NC);
+    auto cfgcore = [&](int c) {
+      int len = 8 + rnd(40);
+      prog[c].assign(256, 0);
+      for (int i = 0; i < 256; i++) prog[c][i] = i < len ? rinstr(len) : (8u << 28);   // the rest jumps to 0
+      for (int i = 0; i < 256; i++) q.push_back({(uint16_t)(c << 8 | i), prog[c][i]});
+      auto wr = [&](int r, uint32_t d) { q.push_back({(uint16_t)(1 << 12 | c << 8 | r), d}); };
+      wr(0, rnd(4) | rnd(16) << 4);
+      uint32_t mx = 0, my = 0;
+      for (int p = 0; p < 4; p++) { mx |= (chance(92) ? 16 | (chance(80) ? rnd(8) : rnd(16)) : 0) << 5 * p; my |= (chance(92) ? 16 | (chance(80) ? rnd(8) : rnd(16)) : 0) << 5 * p; }
+      wr(1, mx); wr(2, my); wr(3, rg() & 0xFFFF);
+      for (int r = 8; r < 12; r++) wr(r, chance(50) ? 0 : (1u << 21 | (rnd(2) << 20) | rnd(16) << 16 | (chance(50) ? rnd(256) & rnd(256) : rnd(256)) << 8 | rnd(256)));
+      for (int i = rnd(10); i > 0; i--) wr(4, rnd(1024));
+    };
+    if (chance(70)) q.push_back({2 << 12 | 3, 2});
+    for (int c = 0; c < NC; c++) cfgcore(c);
+    q.push_back({2 << 12 | 0, (1u << NC) - 1});
+    uint8_t ui = rg(), uio = 0xFF; int hold = 0; size_t qi = 0; int lim = cycles + (int)q.size();
+    uint32_t runmask = 0;
+    bool bad = false; string why;
+    for (int cy = 0; cy < lim && !bad; cy++) {
+      In in; 
+      if (qi < q.size()) { in.bus_we = 1; in.bus_addr = q[qi].a; in.bus_wdata = q[qi].d; qi++; }
+      else if (chance(4)) {   // host traffic while running
+        int c = rnd(NC), k = rnd(20); in.bus_addr = 1 << 12 | c << 8;
+        if (k < 7) { in.bus_we = 1; in.bus_addr |= 4; in.bus_wdata = rnd(1024); }
+        else if (k < 12) { in.bus_re = 1; in.bus_addr |= 5; }
+        else if (k < 15) { in.bus_re = 1; in.bus_addr |= 6; }
+        else if (k == 15) { in.bus_we = 1; in.bus_addr |= 6; }
+        else if (k == 16) { in.bus_we = chance(10); in.bus_addr |= 7; }
+        else if (k == 17) { in.bus_re = 1; in.bus_addr = 2 << 12 | rnd(8); }
+        else if (k == 18) { in.bus_re = 1; in.bus_addr |= rnd(12); }
+        else if (chance(15)) { in.bus_we = 1; in.bus_addr = 2 << 12; in.bus_wdata = rnd(1 << NC); if (chance(80)) q.push_back({2 << 12, (1u << NC) - 1}); }
+      }
+      if (hold-- <= 0) { hold = rnd(chance(50) ? 4 : 30); ui = rg(); uio = chance(60) ? 0xFF : rg(); if (chance(30)) uio = rg(); }
+      // the pads feed back: a pin the chip drives reads back its own value (wired-AND with the outside for low)
+      v->eval();
+      uint8_t oe = v->uio_oe, o = v->uio_out;
+      in.ui_in = ui; in.uio_in = (uio & ~oe) | (o & oe & (chance(97) ? 0xFF : uio));
+      v->bus_we = in.bus_we; v->bus_re = in.bus_re; v->bus_rp = 0; v->bus_addr = in.bus_addr; v->bus_wdata = in.bus_wdata;
+      v->ui_in = in.ui_in; v->uio_in = in.uio_in; v->eval(); v->uo_pad = v->uo | v->irq << 1; v->eval();
+      Out out; m.step(in, out);
+      auto cmp = [&](const char* n, uint64_t r, uint64_t mm) { if (r != mm && !bad) { bad = true; char b[200]; snprintf(b, 200, "%s rtl %llx model %llx", n, (unsigned long long)r, (unsigned long long)mm); why = b; } };
+      cmp("uio_oe", v->uio_oe, out.uio_oe); cmp("uio_out", v->uio_out, out.uio_out);
+      cmp("uo", v->uo, out.uo_out & 0xFC); cmp("irq", v->irq, out.irq);
+      if (in.bus_re && (in.bus_addr >> 12) != 0 ) cmp("rdata", v->bus_rdata, out.bus_rdata);
+      auto* R = v->rootp;
+#define CORE(c) { auto d = m.debug(c); char n[40]; \
+      }
+      // instruction trace for the failure report
+      v->clk = 1; v->eval();
+      Debug d[NC]; for (int c = 0; c < NC; c++) d[c] = m.debug(c);
+#define C1(c, f, mf) snprintf(nm, 40, "core%d." #mf " (after edge)", c); cmp(nm, R->bn_cluster__DOT__g_core__BRA__##c##__KET____DOT__u_core__DOT__##f, d[c].mf);
+#define CA(c) C1(c, T, T) C1(c, r0, r0) C1(c, r1, r1) C1(c, O, O) C1(c, L0, L0) C1(c, L1, L1) C1(c, CRC, CRC) C1(c, role, role) C1(c, xd, xd) C1(c, xv, xv) C1(c, yd, yd) C1(c, yv, yv)
+      char nm[40];
+      CA(0) CA(1)
+#if NC > 2
+      CA(2) CA(3)
+#endif
+      for (int c = 0; c < NC; c++) if (d[c].done) { cov[prog[c][d[c].pc] >> 28]++; rolecov[d[c].role * 16 + (prog[c][d[c].pc] >> 28)]++; }
+      if (bad) {
+        printf("MISMATCH seed %llu run %d (s=%llu) cycle %d: %s\n", (unsigned long long)seed, run, (unsigned long long)s, cy, why.c_str());
+        for (int c = 0; c < NC; c++) printf("  core %d: done %d pc %02x instr %08x role %d T %04x flags %02x\n", c, d[c].done, d[c].pc, d[c].done ? prog[c][d[c].pc] : 0, d[c].role, d[c].T, d[c].flags);
+      }
+      v->clk = 0; v->eval(); total++;
+    }
+    v->final(); delete v;
+    if (bad) return 1;
+  }
+  printf("OK %d runs, %llu cycles, no difference. Instructions completed by op:", runs, (unsigned long long)total);
+  for (auto& k : cov) printf(" %d:%llu", k.first, (unsigned long long)k.second);
+  printf("\n");
+  return 0;
+}

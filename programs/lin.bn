@@ -1,0 +1,61 @@
+; LIN 2.x, complete frames: break, sync 0x55, protected id, LEN data bytes and checksum.
+; A is the master. Ids with (id & BMASK) = BVAL are answered by B, all others by A. The host computes the checksum.
+; A's queue: (1, 0) break, 0x55, id, then the answer if it is A's. B's queue: its answers.
+.name LIN
+.param BAUD = 19200
+.param LEN = 3                  ; data bytes + checksum
+.param BMASK = 0x20
+.param BVAL = 0x20
+.pins d
+.od d
+.idle1 d
+.time bt = CLK / BAUD
+.time br = CLK / BAUD * 13
+.time lo = CLK / BAUD * 10
+.tag break 0
+.tag id 1
+.tag data 2
+start:  sys frame
+        load A fifo wait        ; the break item
+        edge A d 0 @bt
+        edge A d 1 @br
+        jnot long@lo start      ; a short pulse is not a break
+        push imm=0 tag=break
+        set l1 2                ; sync byte and id
+hb:     load A fifo wait rev
+        edge A d 0 @bt
+        set l0 8
+h:      tick @bt
+        bit A:d
+        get A:d @bt/2
+        loop l0 h
+        tick @bt
+        drv A d 1
+        tick @bt loop l1 hb
+        push r0 tag=id rev
+        set l1 LEN
+        jr r0 rev8(BMASK) rev8(BVAL) bans
+aans:   load A fifo wait rev    ; A answers itself
+        edge A d 0 @bt
+        set l0 8
+a:      tick @bt
+        bit A:d
+        get A:d @bt/2
+        loop l0 a
+        tick @bt
+        drv A d 1
+        push r0 tag=data rev
+        tick @bt loop l1 aans
+        jmp start
+bans:   load B fifo wait rev
+        edge B d 0 @bt
+        set l0 8
+bb:     tick @bt
+        bit B:d
+        get B:d @bt/2
+        loop l0 bb
+        tick @bt
+        drv B d 1
+        push r1 tag=data rev
+        tick @bt loop l1 bans
+        jmp start

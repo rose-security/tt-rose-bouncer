@@ -1,0 +1,39 @@
+; SAE J1850 VPW (GM and Chrysler cars, 10.4 kbit/s): every symbol is one level, its length is the bit. The timer counts microseconds.
+; Low: 64 us = 0, 128 us = 1. High: 64 us = 1, 128 us = 0. T = 0 lies 32 us after each edge.
+; A's queue: bytes, then (1, 0) = end of frame.
+.name SAE J1850 VPW
+.pins d
+.pre CLK/1000000-1
+.line table=0x0F0F
+.time gap = 500
+.timeout 180
+.tag data 0
+.tag end 1
+        jnot tmo start
+        push imm=0 tag=end
+start:  sys frame
+        load A fifo wait
+        edge A d 1 @gap
+        edge A d 0 @200         ; start of frame
+        tick @32
+by:     set l0 4
+b:      bit A:d line=0 @32      ; low: a 0 ends here
+        get A:d line=0 last @64
+        jr r0 1 0 s1
+        edge A d 1 tmo @96
+        tick @32
+        jmp h
+s1:     sys event
+h:      bit A:d line=0 @32      ; high: a 1 ends here
+        get A:d line=0 last @64
+        jr r0 1 1 s2
+        edge A d 0 tmo @96
+        tick @32
+        jmp n
+s2:     sys event
+n:      loop l0 b
+        push r0 tag=data
+        load A fifo wait
+        jnot sel0 by
+        edge B d 1 tmo          ; A: nothing more. Everybody sees the long low
+        jmp start

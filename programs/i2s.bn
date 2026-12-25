@@ -1,0 +1,55 @@
+; Digital audio on three wires: I2S (Philips), 16 bits per channel. A drives clock, word select and data.
+; Word select changes one clock before the first bit of a channel.
+; A's queue: left high, left low, right high, right low, ...
+.name I2S
+.param HALF = 20
+.pins sck ws sd
+.tag left 0
+.tag right 1
+        drv A sck 0
+        drv A ws 1
+        drv A sd 0
+        load A fifo wait
+        tick @HALF
+        edge A ws 0 @HALF       ; the left channel begins
+        edge A sck 1 @HALF
+        edge A sck 0 @HALF
+word:   set l0 8
+a:      bit A:sd
+        edge A sck 1 @HALF
+        get A:sd
+        edge A sck 0 @HALF loop l0 a
+        push r0 tag=left
+        load A fifo else=0
+        set l0 7
+b:      bit A:sd
+        edge A sck 1 @HALF
+        get A:sd
+        edge A sck 0 @HALF loop l0 b
+        drv A ws 1
+        bit A:sd
+        edge A sck 1 @HALF
+        get A:sd
+        edge A sck 0 @HALF
+        push r0 tag=left
+        load A fifo else=0
+        set l0 8
+c:      bit A:sd
+        edge A sck 1 @HALF
+        get A:sd
+        edge A sck 0 @HALF loop l0 c
+        push r0 tag=right
+        load A fifo else=0
+        set l0 7
+d:      bit A:sd
+        edge A sck 1 @HALF
+        get A:sd
+        edge A sck 0 @HALF loop l0 d
+        drv A ws 0
+        bit A:sd
+        edge A sck 1 @HALF
+        get A:sd
+        edge A sck 0 @HALF
+        push r0 tag=right
+        load A fifo wait
+        jmp word

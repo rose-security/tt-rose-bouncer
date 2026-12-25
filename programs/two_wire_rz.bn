@@ -1,0 +1,81 @@
+; Two wires, a pulse on one of them is one bit: Wiegand (door readers, idle high) and ARINC 429 (aircraft, idle low).
+; A's queue: BYTES bytes, then REST bits in one more byte (left-aligned).
+.name Wiegand
+.param IDLE = 1
+.param PULSE = 50               ; pulse length in units of the timer
+.param PERIOD = 200
+.param GAP = 2000               ; between frames
+.param UNIT = 1000000            ; timer units per second
+.param BYTES = 3
+.param REST = 2
+.param LSB = 0
+.pins p n                       ; a 0 pulses p on Wiegand (D0), a 1 pulses n (D1). ARINC: 1 = p (A), 0 = n (B)
+.if IDLE
+.idle1 p n
+.endif
+.pre round(CLK/UNIT)-1
+.time per = PERIOD
+.time gap = GAP
+.time early = PERIOD * 9 / 10     ; the others look earlier than A sends: a slow clock then never falls behind
+.time half = GAP / 2
+.tag data 0
+.tag rest 1
+        drv A p IDLE
+        drv A n IDLE
+start:  jif roleA sa
+        tick @half
+        jmp sb
+sa:     tick @gap
+sb:
+.if REST
+        set l1 (BYTES+1)
+.else
+        set l1 BYTES
+.endif
+by:
+.if LSB
+        load A fifo wait rev
+.else
+        load A fifo wait
+.endif
+        set l0 8
+.if REST
+        jlast l1 last
+        jmp b
+last:   set l0 REST
+        sys clr0
+.endif
+b:      jif roleA ba
+        bit A:p diff @early
+        jmp w
+ba:     bit A:p diff @per
+.if IDLE
+w:      jnot x.p go
+        jnot x.n go
+.else
+w:      jif x.p go
+        jif x.n go
+.endif
+        jmp w
+go:     sys event
+        get A:p @(PULSE//2)
+        drv A p IDLE @PULSE
+        drv A n IDLE
+        edge ANY p IDLE keep
+        edge ANY n IDLE keep
+        loop l0 b
+.if REST
+        jlast l1 endr
+.endif
+.if LSB
+        push r0 tag=data rev
+.else
+        push r0 tag=data
+.endif
+        loop l1 by
+        jmp start
+.if REST
+endr:   push r0 tag=rest
+        sys event
+        jmp start
+.endif

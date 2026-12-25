@@ -1,0 +1,28 @@
+; Servo / RC pulse: 1000 to 2020 us high, repeated. The timer counts microseconds.
+; A's queue: position + 1 (1000 us + 4 us * position). B and listeners report the measured time in two bytes.
+.name Servo PWM
+.param FRAME = 20000            ; us between two pulses
+.pins d
+.pre CLK/1000000-1
+.time fr = FRAME
+.time ms = 996                  ; and at least one step of 4 us
+.time rest = FRAME - 2100
+.tag hi 0
+.tag lo 1
+        jnot roleA first
+        drv A d 0
+        load A fifo wait
+tx:     sys leno
+        edge A d 1 @ms
+        tick @ms
+w:      tick @4 loop l1 w
+        edge A d 0
+        load A fifo wait
+        tick keep @rest
+        jmp tx
+first:  edge A d 0
+rx:     edge A d 1
+        edge A d 0
+        push tch tag=hi
+        push tc tag=lo
+        jmp rx

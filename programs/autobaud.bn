@@ -1,0 +1,28 @@
+; UART that learns its speed: the first character must be 0x55 ("U"). Its start bit is measured.
+.name UART auto-baud
+.param BAUD = 115200            ; only the sender needs it
+.pins d
+.idle1 d
+.time bt = CLK / BAUD
+.tag data 0
+.tag speed_hi 1                 ; clocks per bit
+.tag speed_lo 2
+        set l0 4
+        edge A d 0 rdy @bt      ; 0x55: ten bits, an edge at every one
+        edge A d 1 @bt
+        sys learn               ; K0 (bt) := the measured time
+e:      edge A d 0 @bt
+        edge A d 1 @bt loop l0 e
+        push tch tag=speed_hi check
+frame:  load A fifo wait rev
+        edge A d 0 @bt
+        set l0 8
+b:      tick @bt
+        bit A:d
+        get A:d @bt/2
+        loop l0 b
+        push r0 tag=data rev
+        tick @bt
+        drv A d 1
+        tick keep @bt/2
+        jmp frame

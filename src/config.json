@@ -1,0 +1,145 @@
+{
+  "//": "Bouncer. Power stripes over the SRAMs: Tiny Tapeout's own CMOS5L SRAM example. SRAM positions, LAYERS_RC values and several repair settings follow as5161/tt-polyglot (Apache-2.0), which credits josusanmartin/wirelingo and kdp1965/PRISM.",
+  "meta": {
+    "flow": "Classic",
+    "substituting_steps": {
+      "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes"
+    }
+  },
+  "PL_TARGET_DENSITY_PCT": 45,
+  "CLOCK_PERIOD": 12.5,
+  "CLOCK_PORT": "clk",
+  "PNR_SDC_FILE": "dir::bouncer.sdc",
+  "SIGNOFF_SDC_FILE": "dir::bouncer.sdc",
+  "SYNTH_STRATEGY": "AREA 0",
+  "PL_RESIZER_SETUP_SLACK_MARGIN": 0.5,
+  "GRT_RESIZER_SETUP_SLACK_MARGIN": 0.1,
+  "PL_RESIZER_HOLD_SLACK_MARGIN": 0.1,
+  "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.15,
+  "RUN_POST_GRT_DESIGN_REPAIR": true,
+  "RUN_POST_GRT_RESIZER_TIMING": true,
+  "GRT_DESIGN_REPAIR_MAX_SLEW_PCT": 30,
+  "GRT_DESIGN_REPAIR_MAX_CAP_PCT": 30,
+  "MAX_TRANSITION_CONSTRAINT": 0.75,
+  "GRT_ADJUSTMENT": 0.1,
+  "GRT_ANTENNA_REPAIR_MARGIN": 100,
+  "DRT_ANTENNA_REPAIR_ITERS": 8,
+  "GRT_MACRO_EXTENSION": 2,
+  "GRT_ALLOW_CONGESTION": 1,
+  "LAYERS_RC": {
+    "*": {
+      "Metal1": {
+        "res": 0.00084375,
+        "cap": 0.00014205
+      },
+      "Metal2": {
+        "res": 0.000515,
+        "cap": 0.00019
+      },
+      "Metal3": {
+        "res": 0.000515,
+        "cap": 0.00019
+      },
+      "Metal4": {
+        "res": 0.000515,
+        "cap": 0.00019
+      }
+    }
+  },
+  "OPENROAD_THREADS": 8,
+  "EXTRA_EXCLUDED_CELLS": [
+    "sg13cmos5l_IOPad*"
+  ],
+  "RUN_LINTER": 1,
+  "LINTER_INCLUDE_PDK_MODELS": 1,
+  "MACROS": {
+    "RM_IHPSG13_1P_256x32_c2_bm_bist": {
+      "instances": {
+        "u_cl.g_core[0].u_mem.sram": {
+          "location": [
+            4.32,
+            3.78
+          ],
+          "orientation": "FS"
+        },
+        "u_cl.g_core[1].u_mem.sram": {
+          "location": [
+            653.28,
+            3.78
+          ],
+          "orientation": "FS"
+        },
+        "u_cl.g_core[2].u_mem.sram": {
+          "location": [
+            1302.72,
+            3.78
+          ],
+          "orientation": "FS"
+        },
+        "u_cl.g_core[3].u_mem.sram": {
+          "location": [
+            1302.72,
+            585.9
+          ],
+          "orientation": "N"
+        }
+      },
+      "gds": [
+        "pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_256x32_c2_bm_bist.gds"
+      ],
+      "lef": [
+        "pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_256x32_c2_bm_bist.lef"
+      ],
+      "lib": {
+        "*_typ_*": [
+          "pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x32_c2_bm_bist_typ_1p20V_25C.lib"
+        ],
+        "*_fast_*": [
+          "pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x32_c2_bm_bist_fast_1p32V_m55C.lib"
+        ],
+        "*_slow_*": [
+          "pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_256x32_c2_bm_bist_slow_1p08V_125C.lib"
+        ]
+      }
+    }
+  },
+  "PDN_MACRO_CONNECTIONS": [
+    "u_cl\\.g_core\\\\?\\[0\\\\?\\]\\.u_mem\\.sram VPWR VGND VDD! VSS!",
+    "u_cl\\.g_core\\\\?\\[0\\\\?\\]\\.u_mem\\.sram VPWR VGND VDDARRAY! VSS!",
+    "u_cl\\.g_core\\\\?\\[1\\\\?\\]\\.u_mem\\.sram VPWR VGND VDD! VSS!",
+    "u_cl\\.g_core\\\\?\\[1\\\\?\\]\\.u_mem\\.sram VPWR VGND VDDARRAY! VSS!",
+    "u_cl\\.g_core\\\\?\\[2\\\\?\\]\\.u_mem\\.sram VPWR VGND VDD! VSS!",
+    "u_cl\\.g_core\\\\?\\[2\\\\?\\]\\.u_mem\\.sram VPWR VGND VDDARRAY! VSS!",
+    "u_cl\\.g_core\\\\?\\[3\\\\?\\]\\.u_mem\\.sram VPWR VGND VDD! VSS!",
+    "u_cl\\.g_core\\\\?\\[3\\\\?\\]\\.u_mem\\.sram VPWR VGND VDDARRAY! VSS!"
+  ],
+  "PDN_CFG": "dir::pdn_cfg.tcl",
+  "EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER": true,
+  "EXTEND_STRIPES_PIN_FACE_MARGIN": 0,
+  "ERROR_ON_PDN_VIOLATIONS": 0,
+  "FP_MACRO_HORIZONTAL_HALO": 2.0,
+  "FP_MACRO_VERTICAL_HALO": 0.48,
+  "PL_MAX_DISPLACEMENT_Y": 300,
+  "//irdrop": "Report only, and it cannot see the SRAM stripes. LVS and the precheck prove the supply connections.",
+  "RUN_IRDROP_REPORT": false,
+  "RUN_MAGIC_DRC": 0,
+  "ERROR_ON_ILLEGAL_OVERLAPS": 0,
+  "RUN_KLAYOUT_XOR": 0,
+  "RUN_KLAYOUT_DRC": 0,
+  "DESIGN_REPAIR_BUFFER_OUTPUT_PORTS": 0,
+  "TOP_MARGIN_MULT": 1,
+  "BOTTOM_MARGIN_MULT": 1,
+  "LEFT_MARGIN_MULT": 6,
+  "RIGHT_MARGIN_MULT": 6,
+  "FP_SIZING": "absolute",
+  "FP_IO_HLENGTH": 2,
+  "FP_IO_VLENGTH": 2,
+  "FP_PDN_VPITCH": 44.96,
+  "FP_PDN_VWIDTH": 2.1,
+  "FP_PDN_VSPACING": 3.52,
+  "FP_PDN_VOFFSET": 6.15,
+  "RUN_CTS": 1,
+  "FP_PDN_MULTILAYER": 0,
+  "MAGIC_DEF_LABELS": 0,
+  "MAGIC_WRITE_LEF_PINONLY": 1
+}

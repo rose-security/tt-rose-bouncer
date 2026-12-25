@@ -1,0 +1,81 @@
+; USB 1.1 low speed (1.5 Mbit/s): sync, NRZI, bit stuffing and end of packet, from either side.
+; A is the host port, B the device. The host computer supplies all bytes of a packet, from the sync byte 0x80 to the CRC.
+; A's queue: bytes, then (1, 0) = end of packet, or (1, 0x80) = end of packet and an answer follows.
+; B's queue: for every packet that B hears, (1, 0) = say nothing, or an answer: bytes, then (1, 0).
+.name USB low speed
+.param BAUD = 1500000
+.pins dm dp                     ; low speed rests with dm high
+.idle1 dm
+.line table=0x0F0F stuff=6 ones toggle lv=1
+.param BT = round(CLK/BAUD)
+.param DR = 8                   ; drive this long after the bit starts, so every bit starts at the same time
+.param SA = BT*13/20            ; sample
+.timeout BT*18
+.tag adata 0
+.tag bdata 1
+.tag end 2                      ; 1 = bit stuffing error
+start:  sys frame line track=dm release
+        jif roleA send
+hear:   jnot x.dm fa
+        jnot y.dm fb            ; the middle: the device's side fell first
+        jmp hear
+fa:     bit A:dm diff           ; the middle: pass on both wires from the same clock on
+        jmp pa
+fb:     sys event
+        bit B:dm diff
+        jmp pb
+send:   load A fifo wait rev
+        sys event
+pa:     set l0 8
+a:      bit A:dm line diff @DR
+        get A:dm line diff last @SA
+        jif eop ea
+        tick @BT loop l0 a
+        push r0 tag=adata rev
+        load A fifo wait rev
+        jnot roleA pa
+        jnot sel0 pa
+        jnot due a1             ; a stuff bit can follow the last data bit
+        bit A:dm line diff @DR
+        get A:dm line diff last @SA
+        tick @BT
+a1:     drv A dm 0 @DR          ; end of packet: both wires low for 2 bits
+        drv A dp 0
+        tick @BT
+        tick @BT
+ea:     edge A dm 1 @DR
+        tick @BT
+        push imm=0 tag=end
+        sys release track=dm frame line
+        jif roleB answer
+        jnot roleA start
+        sys leno
+        jlast l1 wait
+        jmp start
+wait:   edge B dm 0 tmo         ; no answer: back to address 0
+        jmp pb0
+answer: load B fifo sel=1 else=0 rev
+        jif sel0 start
+        tick @(BT*3)
+pb0:    drv B dp z
+pb:     set l0 8
+b:      bit B:dm line diff @DR
+        get B:dm line diff last @SA
+        jif eop eb
+        tick @BT loop l0 b
+        push r1 tag=bdata rev
+        load B fifo wait rev
+        jnot roleB pb
+        jnot sel0 pb
+        jnot due b1
+        bit B:dm line diff @DR
+        get B:dm line diff last @SA
+        tick @BT
+b1:     drv B dm 0 @DR
+        drv B dp 0
+        tick @BT
+        tick @BT
+eb:     edge B dm 1 @DR
+        tick @BT
+        push imm=0 tag=end
+        jmp start

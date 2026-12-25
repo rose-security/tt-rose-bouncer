@@ -1,0 +1,38 @@
+; SSI absolute encoder: the clock rests high, the first falling edge freezes the position, then one bit per rising edge.
+; A's queue: any item starts a reading. B's queue: BYTES bytes, then REST bits (left-aligned).
+.name SSI encoder
+.param HALF = 60
+.param BYTES = 1
+.param REST = 5
+.pins clk d
+.idle1 clk d
+.time mono = 1200               ; 20 us pause (monoflop time)
+.tag data 0
+.tag rest 1
+        drv A clk 1
+        drv B d 1
+start:  load A fifo wait
+        edge A clk 0 @mono
+        load B fifo wait
+        set l1 BYTES
+by:     set l0 8
+b:      edge A clk 1 @HALF
+        bit B:d
+        edge A clk 0 @HALF
+        get B:d
+        loop l0 b
+        push r1 tag=data
+        load B fifo wait
+        loop l1 by
+        sys clr1
+        set l0 REST
+r:      edge A clk 1 @HALF
+        bit B:d
+        edge A clk 0 @HALF
+        get B:d
+        loop l0 r
+        push r1 tag=rest
+        edge A clk 1 @HALF
+        drv B d 0               ; busy
+        drv B d 1 @(255)
+        jmp start
