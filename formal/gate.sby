@@ -1,0 +1,66 @@
+# The proofs, for any length of time. The number: how many cells the counters are late.
+# command: no forbidden command. flash, count, match, hit, address, join: no erase or write in a forbidden part, in six steps (see gate.v).
+# same: the decision as it is built equals the one in the proofs. cover: allowed commands do get through.
+[tasks]
+command_2 pr
+flash_2 pr
+count_2 pr
+match_2 one
+hit_2 pr
+address_2 pr
+command_3 pr
+flash_3 pr
+count_3 pr
+match_3 one
+hit_3 pr
+address_3 pr
+command_4 pr
+flash_4 pr
+count_4 pr
+match_4 one
+hit_4 pr
+address_4 pr
+join one
+same one
+cover
+
+[options]
+pr: mode prove
+one: mode prove
+one: depth 2
+cover: mode cover
+cover: depth 420
+multiclock on
+
+[engines]
+pr: abc pdr
+one: smtbmc yices
+cover: smtbmc yices
+
+[script]
+command_2: read_verilog -formal -sv -DFORMAL -DGC=2 -DGL=3 -DGF=2 -DGS=8 -DCOMMAND -DBN_BEHAV_ICG bn_gate.v gate.v
+flash_2: read_verilog -formal -sv -DFORMAL -DGC=2 -DGL=3 -DGF=2 -DGS=8 -DLOOSE -DFLASH=assert -DBN_BEHAV_ICG bn_gate.v gate.v
+count_2: read_verilog -formal -sv -DFORMAL -DGC=2 -DGL=3 -DGF=2 -DGS=8 -DLOOSE -DCOUNT=assert -DBN_BEHAV_ICG bn_gate.v gate.v
+match_2: read_verilog -formal -sv -DFORMAL -DGC=2 -DGL=3 -DGF=2 -DGS=8 -DLOOSE -DCOUNT=assume -DGHOST=assert -DMATCH=assert -DBN_BEHAV_ICG bn_gate.v gate.v
+hit_2: read_verilog -formal -sv -DFORMAL -DGC=2 -DGL=3 -DGF=2 -DGS=8 -DADDRESS -DMATCH=assume -DHIT=assert -DBN_BEHAV_ICG bn_gate.v gate.v
+address_2: read_verilog -formal -sv -DFORMAL -DGC=2 -DGL=3 -DGF=2 -DGS=8 -DADDRESS -DMATCH=assume -DHIT=assume -DPULSE=assert -DBN_BEHAV_ICG bn_gate.v gate.v
+command_3: read_verilog -formal -sv -DFORMAL -DGC=2 -DGL=3 -DGF=3 -DGS=8 -DCOMMAND -DBN_BEHAV_ICG bn_gate.v gate.v
+flash_3: read_verilog -formal -sv -DFORMAL -DGC=2 -DGL=3 -DGF=3 -DGS=8 -DLOOSE -DFLASH=assert -DBN_BEHAV_ICG bn_gate.v gate.v
+count_3: read_verilog -formal -sv -DFORMAL -DGC=2 -DGL=3 -DGF=3 -DGS=8 -DLOOSE -DCOUNT=assert -DBN_BEHAV_ICG bn_gate.v gate.v
+match_3: read_verilog -formal -sv -DFORMAL -DGC=2 -DGL=3 -DGF=3 -DGS=8 -DLOOSE -DCOUNT=assume -DGHOST=assert -DMATCH=assert -DBN_BEHAV_ICG bn_gate.v gate.v
+hit_3: read_verilog -formal -sv -DFORMAL -DGC=2 -DGL=3 -DGF=3 -DGS=8 -DADDRESS -DMATCH=assume -DHIT=assert -DBN_BEHAV_ICG bn_gate.v gate.v
+address_3: read_verilog -formal -sv -DFORMAL -DGC=2 -DGL=3 -DGF=3 -DGS=8 -DADDRESS -DMATCH=assume -DHIT=assume -DPULSE=assert -DBN_BEHAV_ICG bn_gate.v gate.v
+command_4: read_verilog -formal -sv -DFORMAL -DGC=2 -DGL=3 -DGF=4 -DGS=8 -DCOMMAND -DBN_BEHAV_ICG bn_gate.v gate.v
+flash_4: read_verilog -formal -sv -DFORMAL -DGC=2 -DGL=3 -DGF=4 -DGS=8 -DLOOSE -DFLASH=assert -DBN_BEHAV_ICG bn_gate.v gate.v
+count_4: read_verilog -formal -sv -DFORMAL -DGC=2 -DGL=3 -DGF=4 -DGS=8 -DLOOSE -DCOUNT=assert -DBN_BEHAV_ICG bn_gate.v gate.v
+match_4: read_verilog -formal -sv -DFORMAL -DGC=2 -DGL=3 -DGF=4 -DGS=8 -DLOOSE -DCOUNT=assume -DGHOST=assert -DMATCH=assert -DBN_BEHAV_ICG bn_gate.v gate.v
+hit_4: read_verilog -formal -sv -DFORMAL -DGC=2 -DGL=3 -DGF=4 -DGS=8 -DADDRESS -DMATCH=assume -DHIT=assert -DBN_BEHAV_ICG bn_gate.v gate.v
+address_4: read_verilog -formal -sv -DFORMAL -DGC=2 -DGL=3 -DGF=4 -DGS=8 -DADDRESS -DMATCH=assume -DHIT=assume -DPULSE=assert -DBN_BEHAV_ICG bn_gate.v gate.v
+join: read_verilog -formal -sv -DFORMAL -DGC=2 -DGL=3 -DGF=2 -DGS=8 -DLOOSE -DFLASH=assume -DGHOST=assume -DPULSE=assume -DLAST -DBN_BEHAV_ICG bn_gate.v gate.v
+same: read_verilog -formal -sv -DFORMAL -DGC=2 -DGL=3 -DGF=2 -DGS=8 -DSAME -DBN_BEHAV_ICG bn_gate.v gate.v
+cover: read_verilog -formal -sv -DFORMAL -DGC=2 -DGL=3 -DGF=4 -DGS=8 -DCOVER -DBN_BEHAV_ICG bn_gate.v gate.v
+prep -flatten -top proof
+
+[files]
+../src/bn_gate.v
+gate.v

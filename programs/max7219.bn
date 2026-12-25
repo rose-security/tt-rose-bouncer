@@ -1,0 +1,48 @@
+; MAX7219 / MAX7221 LED display driver: 16-bit words, 4 unused bits, 4 address bits, 8 data bits.
+; The bits are taken at the rising clock edge, most significant first. The rising edge of LOAD copies the last 16 bits into a register.
+; Chips in a row: send one word per chip, the last chip first, then LOAD. Address 0 = no operation.
+; A's queue: address, data, address, data, ..., (2, 0) = LOAD.
+; Source: https://ece-classes.usc.edu/ee459/library/datasheets/MAX7219-MAX7221.pdf
+.name MAX7219
+.param HALF = 10
+.pins load clk din
+.guard load clk
+.idle1 load
+.tag addr 0
+.tag data 1
+.tag load 2
+        drv A load 1
+        edge A clk 0 @HALF
+start:  sys frame
+        load A fifo wait
+        edge A load 0 @HALF
+        jmp w
+next:   load A fifo wait
+w:      bit A:din
+        sys event
+        choice A clk 1 load @HALF
+        jmp x0
+        push imm=0 tag=load
+        jmp start
+x0:     get A:din
+        edge A clk 0 @HALF
+        set l0 3
+x:      bit A:din               ; the first 4 bits mean nothing
+        edge A clk 1 @HALF
+        get A:din
+        edge A clk 0 @HALF loop l0 x
+        sys clr0
+        set l0 4
+a:      bit A:din
+        edge A clk 1 @HALF
+        get A:din
+        edge A clk 0 @HALF loop l0 a
+        push r0 tag=addr
+        load A fifo wait
+        set l0 8
+d:      bit A:din
+        edge A clk 1 @HALF
+        get A:din
+        edge A clk 0 @HALF loop l0 d
+        push r0 tag=data
+        jmp next

@@ -1,13 +1,16 @@
 ; One wire, every bit is one high pulse, long = 1, short = 0: WS2812 LEDs, DShot motor control.
 ; A's queue: bytes, or (1, 0) = pause that ends the frame.
 .name WS2812
-.param T0H = 21                 ; clocks: end of a short pulse
-.param T1H = 42                 ; end of a long pulse
-.param PERIOD = 75
-.param RESET = 18000            ; pause between frames, in clocks
+.param T0H = 350                ; ns: length of a short pulse
+.param T1H = 700                ; of a long pulse
+.param PERIOD = 1250            ; of a bit
+.param SH = round(CLK * T0H / 1000000000)
+.param LO = round(CLK * T1H / 1000000000)
+.param PER = round(CLK * PERIOD / 1000000000)
+.param RESET = 300              ; pause between frames, in microseconds
 .pins d
-.time rs = RESET
-.timeout RESET * 3 / 4
+.time rs = CLK / 1000000 * RESET
+.timeout CLK / 1000000 * RESET * 3 / 4
 .tag data 0
 .tag end 1
         jnot tmo go             ; address 0 is also where a timeout lands
@@ -16,10 +19,10 @@ go:     set l1 2                ; 1 = bytes were seen in this frame
 byte:   load A fifo wait
         jif sel0 pause
         set l0 8
-b:      edge A d 1 tmo @PERIOD
-        bit A:d @T0H
-        get A:d @((T0H+T1H)//2)
-        drv A d 0 @T1H
+b:      edge A d 1 tmo @PER
+        bit A:d @SH
+        get A:d @((SH+LO)//2)
+        drv A d 0 @LO
         loop l0 b
         push r0 tag=data
         set l1 1

@@ -1,0 +1,72 @@
+; SENT SPC (car sensors on one shared wire): the master calls one of four sensors with the length of a low pulse, that sensor answers.
+; One wire with a pull-up. All times are in unit times (UT, 3 us). Low pulse: 10.5 = sensor 0, 21 = sensor 1, 38 = sensor 2, 64.5 = sensor 3.
+; The answer starts 90 UT after the start of that pulse. Its values are the times between falling edges: sync = 56 UT, then nibbles
+; of 12 + value UT: status, data (3 to 6 of them), CRC-4. An end pulse closes the last nibble. The wire is low for 5 UT at each start.
+; Source: https://www.infineon.com/assets/row/public/documents/24/49/infineon-tle4998c3-datasheet-en.pdf (chapter 13, tables 24 and 27)
+; Source: https://www.nxp.com/docs/en/application-note/AN4219.pdf (nibble format, CRC: x4+x3+x2+1, start value 5)
+; A = master. A's queue: low time in half UT (21, 42, 76 or 129). B = sensor. B's queue for every answer: 45 (sync), value + 1 for
+; every nibble, (1, 0) for the end pulse. A rule for "trigger" makes B answer only its own number. B does not report what it sends.
+; Report: trigger = sensor number, sync = measured length in quarters of a UT (224 if both clocks agree), nibble = value
+; (right if the sensor's clock is within 1.8 % of UT; if sync says something else, set UT to it), none = no answer.
+.name SENT SPC
+.param UT = CLK*3//1000000
+.param NIBBLES = 5              ; status, 3 x data, CRC
+.pins d
+.od d
+.idle1 d
+.pre UT//4-1
+.time tt = 360                  ; 90 UT (allowed: 75 to 113)
+.time turn = 280                ; 70 UT
+.timeout 480
+.tag trigger 0
+.tag sync 1
+.tag nibble 2
+.tag none 3
+        jnot tmo start
+        push imm=0 tag=none
+start:  sys frame release
+        load A fifo wait
+        sys leno
+        edge A d 0 @180         ; the sensor needs 90 us of rest after the end pulse
+        jnot roleA m
+w:      tick @2 loop l1 w
+m:      edge A d 1 keep
+        jif roleA r
+        jnot long@60 i0         ; the limits lie in the middle between two numbers
+        jnot long@116 i1
+        jnot long@204 i2
+        push imm=3 tag=trigger
+        jmp s
+i0:     push imm=0 tag=trigger
+        jmp s
+i1:     push imm=1 tag=trigger
+        jmp s
+i2:     push imm=2 tag=trigger
+s:      tick keep @turn         ; a chip in the middle must not turn around before the slow wire is high on both sides
+        jnot roleB r
+        edge B d 0 rdy tmo @tt  ; ---- the sensor
+sb:     load B fifo wait
+        jif sel0 eb
+        sys leno
+        edge B d 1 @20 keep
+        tick @44
+sw:     tick @4 loop l1 sw
+        edge B d 0
+        jmp sb
+eb:     edge B d 1 @20
+        jmp start
+r:      edge B d 0 tmo          ; ---- everybody else
+        edge B d 1 keep
+        edge B d 0 tmo
+        push tc tag=sync
+        set l0 NIBBLES
+n:      edge B d 1 keep
+        tick @46                ; 11.5 UT after the edge ...
+        set pre UT-1
+        edge B d 0 tmo          ; ... so that whole UTs from here are the value
+        push tc tag=nibble
+        set pre UT//4-1
+        loop l0 n
+        edge B d 1
+        tick @20                ; the wire rises slowly
+        jmp start

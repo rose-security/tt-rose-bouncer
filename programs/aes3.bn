@@ -1,0 +1,131 @@
+; AES3 / S/PDIF digital audio, 48 kHz, 16 bit stereo, 3.072 Mbit/s: biphase mark code with preambles. A talks, B hears.
+; Biphase mark: an edge at the start of every bit, a 1 has one more in the middle. Half a bit is 1 UI, a preamble is 8 UI long.
+; Preambles break the code (3 UI without an edge): B = 3 1 1 3 UI (left, a block of 192 frames begins), M = 3 3 1 1 (left), W = 3 2 1 2 (right).
+; Subframe: preamble, 24 audio bits lowest bit first, validity, user bit, channel status bit, even parity.
+; Source: https://en.wikipedia.org/wiki/AES3 (subframe, preambles, biphase mark code)
+; A's queue, for every subframe: low byte (select 1 = a block begins), high byte (select 1 = the channel status bit is 1).
+; The program sends the 8 lowest audio bits as 0 and does not report them. "stat" is validity, user, channel status, parity (4 bits).
+; One UI must be a whole number of clocks: 10 at 61.44 MHz.
+.name AES3
+.param FS = 48000
+.need CLK % (FS*128) == 0
+.param UI = CLK//(FS*128)
+.need UI >= 10
+.param DR = 7                   ; A drives this long after the nominal start of a bit, so the work between two bytes does not show
+.pins d
+.line table=0x3131 toggle
+.crc 1 1                        ; parity
+.tag left 0
+.tag right 1
+.tag stat 2
+.tag block 3
+.tag parity 4
+        jnot roleA rx
+        drv A d 0
+l:      load A fifo wait rev        ; left
+        set l1 2
+        edge A d 1 @DR
+        edge A d 0 @(UI*3)
+        jnot sel0 m
+        edge A d 1 @UI
+        edge A d 0 @UI
+        tick @(UI*3-DR)
+        jmp tb
+m:      edge A d 1 @(UI*3)
+        edge A d 0 @UI
+        tick @(UI-DR)
+        jmp tb
+rt:     load A fifo wait rev        ; right
+        edge A d 1 @DR
+        edge A d 0 @(UI*3)
+        edge A d 1 @(UI*2)
+        edge A d 0 @UI
+        tick @(UI*2-DR)
+tb:     set crch 0
+        set l0 8
+z:      bit A:d line=0 crc @DR  ; the parity register is 0: this sends zeros and leaves the queue register alone
+        get A:d line=0 crc
+        bit A:d line=1 crc @(DR+UI)
+        get A:d line=1 crc last
+        tick @(UI*2) loop l0 z
+        set l0 8
+p:      bit A:d line=0 @DR
+        get A:d line=0
+        bit A:d line=1 @(DR+UI)
+        get A:d line=1 last fold
+        tick @(UI*2) loop l0 p
+        load A fifo wait rev
+        set l0 8
+q:      bit A:d line=0 @DR
+        get A:d line=0
+        bit A:d line=1 @(DR+UI)
+        get A:d line=1 last fold
+        tick @(UI*2) loop l0 q
+        set l0 3
+        jif sel0 c1
+        load A imm=0x00
+        jmp v
+c1:     load A imm=0x20
+v:      bit A:d line=0 @DR
+        get A:d line=0
+        bit A:d line=1 @(DR+UI)
+        get A:d line=1 last fold
+        tick @(UI*2) loop l0 v
+        bit A:d line=0 crc @DR  ; parity
+        get A:d line=0
+        bit A:d line=1 crc @(DR+UI)
+        get A:d line=1 last crc fold
+        tick @(UI*2)
+        loop l1 rt
+        jmp l
+
+rx:     sys frame line
+h:      edge A d 1
+        edge A d 0
+h2:     jnot long@(UI*5//2) h   ; 3 UI without an edge: a preamble
+        sys frame untrack
+        edge A d 1
+        jif long@(UI*5//2) rm
+        jif long@(UI*3//2) rw
+        set l1 1
+        edge A d 0
+        push imm=0 tag=block
+        jmp rb
+rm:     set l1 1
+        edge A d 0
+        jmp rb
+rw:     set l1 2
+        edge A d 0
+rb:     set crch 0
+        sys line
+        edge A d 1              ; the first bit begins
+        set l0 24
+r:      get A:d line=0 @(UI//2)
+        get A:d line=1 last fold @(UI*3//2)
+        sys track=d             ; follow the edge at the start of the next bit, not the one in the middle
+        tick @(UI*9//4)
+        sys untrack
+        loop l0 r
+        jlast l1 le
+        push r0h tag=right rev
+        push r0 tag=right rev
+        get A:d line=0 @(UI//2)
+        jmp s0
+le:     push r0h tag=left rev
+        push r0 tag=left rev
+        get A:d line=0 @(UI//2)
+s0:     sys clr0
+        set l0 4                ; the last four bits
+        jmp s1
+s:      get A:d line=0 @(UI//2)
+s1:     get A:d line=1 last fold @(UI*3//2)
+        sys track=d
+        tick @(UI*9//4)
+        sys untrack
+        loop l0 s
+        push r0 tag=stat
+        jif crcok ok
+        push imm=1 tag=parity
+ok:     jnot x.d h              ; no new preamble: the stream has stopped
+        edge A d 0
+        jmp h2

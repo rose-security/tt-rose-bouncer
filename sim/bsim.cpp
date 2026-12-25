@@ -1,6 +1,7 @@
 // Board simulator: several complete chips (RTL, through their pins only), wires with pull-ups, each chip on its own clock.
 // Plain C interface for sim/board.py. SPDX-License-Identifier: Apache-2.0
 #include "Vtt_um_rose_security_bouncer.h"
+#include "Vtt_um_rose_security_bouncer___024root.h"
 #include "verilated.h"
 #include <cstdint>
 #include <deque>
@@ -8,8 +9,10 @@
 typedef Vtt_um_rose_security_bouncer V;
 double sc_time_stamp() { return 0; }
 struct Conn { int chip, sig, net; };
-struct Chip { V* v; uint64_t next, half; bool clk; uint32_t in; };   // in: ui[7:0], uio[23:16]
+struct Chip { V* v; uint64_t next, half; bool clk; uint32_t in, out = ~0u; uint32_t pins() const { return v->uo_out | v->uio_out << 8 | v->uio_oe << 16; } };   // in: ui[7:0], uio[23:16]
 struct Tr { uint64_t t, v; };
+// A bus transceiver (CAN, LIN, K-line): txd = 0 pulls the bus down, rxd shows the bus. Both ways take time.
+struct Xcvr { int tx, bus, rx; uint64_t dly; bool pull = false, out = true, l0 = true, l1 = true; std::deque<std::pair<uint64_t, bool>> a, b; };
 // A host that works on its own, like a microcontroller with interrupts: look at the queues, fill, collect, repeat.
 struct Auto {
   int cs, sck, mosi, miso; uint64_t half, next; std::deque<uint32_t> tx; std::vector<uint32_t> rx; int core = 0;
@@ -32,9 +35,9 @@ struct Auto {
   }
 };
 struct Board {
-  VerilatedContext cx; std::vector<Chip> ch; std::vector<Conn> cn; int nets; uint64_t t = 0, pull = ~0ull, xd = 0, xv = 0, val = 0, fight = 0, nfight = 0;
+  VerilatedContext cx; std::vector<Chip> ch; std::vector<Conn> cn; int nets; uint64_t t = 0, pull = ~0ull, xd = 0, xv = 0, val = 0, fight = 0, nfight = 0, sm = 0, sv = 0;       // sm, sv: spikes. These wires have this value, whoever drives them
   uint64_t rise[64] = {0}, up[64] = {0};   // rise time of a released wire, time at which it is up
-  std::vector<Auto> au; bool auon = false;
+  std::vector<Xcvr> xc; std::vector<Auto> au; int auon = 0; bool rising = false;       // auon 2: hosts finish what they are doing and start nothing new
   std::vector<Tr> tr; bool trace = true; uint64_t cycles = 0;
   bool settle() {
     bool any = false;
@@ -47,21 +50,28 @@ struct Board {
         else { d = v->uio_oe >> (c.sig - 16) & 1; o = v->uio_out >> (c.sig - 16) & 1; }
         if (d) (o ? hi : lo) |= 1ull << c.net;
       }
+      for (auto& x : xc) { if (x.pull) lo |= 1ull << x.bus; (x.out ? hi : lo) |= 1ull << x.rx; }
       uint64_t f = hi & lo; if (f & ~fight) nfight++; fight = f;
       uint64_t fl = pull & ~(hi | lo);                         // wires held only by their pull-up
       for (uint64_t m = fl & ~val; m; m &= m - 1) {            // were low: they rise slowly
         int k = __builtin_ctzll(m); if (!rise[k]) continue;
-        if (up[k] == 0) up[k] = t + rise[k];
+        if (up[k] == 0) { up[k] = t + rise[k]; rising = true; }
         if (t < up[k]) fl &= ~(1ull << k); else up[k] = 0;
       }
       for (uint64_t m = lo | hi; m; m &= m - 1) up[__builtin_ctzll(m)] = 0;
-      uint64_t n = (hi | fl) & ~lo;
+      uint64_t n = ((hi | fl) & ~lo & ~sm) | (sv & sm);
+      if (rising) for (uint64_t m = n; m; m &= m - 1) up[__builtin_ctzll(m)] = 0;      // it is up, whoever did it
       bool chg = n != val; if (chg) { any = true; val = n; if (trace) { if (!tr.empty() && tr.back().t == t) tr.back().v = n; else tr.push_back({t, n}); } }
       bool re = false;
+      for (auto& x : xc) {
+        bool p = val >> x.tx & 1, q = val >> x.bus & 1;
+        if (p != x.l0) { x.l0 = p; x.a.push_back({t + x.dly, !p}); }
+        if (q != x.l1) { x.l1 = q; x.b.push_back({t + x.dly, q}); }
+      }
       for (size_t i = 0; i < ch.size(); i++) {
         uint32_t in = ch[i].in;
         for (auto& c : cn) if (c.chip == (int)i && (c.sig < 8 || c.sig >= 16)) { uint32_t b = 1u << (c.sig < 8 ? c.sig : c.sig); if (val >> c.net & 1) in |= b; else in &= ~b; }
-        if (in != ch[i].in) { ch[i].in = in; ch[i].v->ui_in = in & 255; ch[i].v->uio_in = in >> 16 & 255; ch[i].v->eval(); re = true; }
+        if (in != ch[i].in) { ch[i].in = in; ch[i].v->ui_in = in & 255; ch[i].v->uio_in = in >> 16 & 255; ch[i].v->eval(); ch[i].out = ch[i].pins(); re = true; }
       }
       if (!chg && !re) break;
     }
@@ -81,26 +91,40 @@ int bs_chip(Board* b, uint64_t half_ps, uint64_t phase_ps) {
   c.v->rst_n = 0; c.v->eval();
   b->ch.push_back(c); return (int)b->ch.size() - 1;
 }
-void bs_reset(Board* b, int chip, int rst_n) { b->ch[chip].v->rst_n = rst_n; b->ch[chip].v->eval(); b->settle(); }
+void bs_reset(Board* b, int chip, int rst_n) { b->ch[chip].v->rst_n = rst_n; b->ch[chip].v->eval(); b->ch[chip].out = b->ch[chip].pins(); b->settle(); }
 void bs_conn(Board* b, int chip, int sig, int net) { b->cn.push_back({chip, sig, net}); }
 void bs_pull(Board* b, uint64_t mask) { b->pull = mask; }
 void bs_rise(Board* b, int net, uint64_t ps) { b->rise[net] = ps; }
 void bs_ext(Board* b, uint64_t d, uint64_t v) { b->xd = d; b->xv = v; b->settle(); }
+void bs_xcvr(Board* b, int tx, int bus, int rx, uint64_t dly) { Xcvr x; x.tx = tx; x.bus = bus; x.rx = rx; x.dly = dly; b->xc.push_back(x); b->settle(); }
+void bs_spike(Board* b, uint64_t m, uint64_t v) { b->sm = m; b->sv = v; b->settle(); }
 uint64_t bs_nets(Board* b) { return b->val; }
 uint64_t bs_time(Board* b) { return b->t; }
 uint64_t bs_fights(Board* b) { return b->nfight; }
 uint64_t bs_cycles(Board* b) { return b->cycles; }
+// which instructions core 0 of a chip has finished: 8 words "it jumped", 8 words "it went on"
+void bs_cov(Board* b, int chip, uint32_t* o) {
+  auto* r = b->ch[chip].v->rootp;
+#define COV(x) r->tt_um_rose_security_bouncer__DOT__u_cl__DOT__g_core__BRA__0__KET____DOT__u_core__DOT__##x
+  for (int i = 0; i < 8; i++) { o[i] = COV(cov_t)[i]; o[8 + i] = COV(cov_n)[i]; }
+}
 // run until time `until`, or until a net in `watch` changes. Returns 1 if stopped by a change.
 int bs_run(Board* b, uint64_t until, uint64_t watch) {
   uint64_t v0 = b->val;
   while (true) {
-    uint64_t n = until; for (auto& c : b->ch) if (c.next < n) n = c.next;
-    for (int k = 0; k < b->nets; k++) if (b->up[k] && b->up[k] < n) n = b->up[k];
+    uint64_t n = until; bool dirty = false; for (auto& c : b->ch) if (c.next < n) n = c.next;      // dirty: something happened that can change a wire
+    if (b->rising) { bool any = false; for (int k = 0; k < b->nets; k++) if (b->up[k]) { any = true; if (b->up[k] < n) n = b->up[k]; } if (any) dirty = true; else b->rising = false; }
     if (b->auon) for (auto& a : b->au) if (a.next < n) n = a.next;
+    for (auto& x : b->xc) { if (!x.a.empty() && x.a.front().first < n) n = x.a.front().first; if (!x.b.empty() && x.b.front().first < n) n = x.b.front().first; }
     b->t = n;
     if (n >= until) return 0;
+    for (auto& x : b->xc) {
+      while (!x.a.empty() && x.a.front().first <= n) { x.pull = x.a.front().second; x.a.pop_front(); dirty = true; }
+      while (!x.b.empty() && x.b.front().first <= n) { x.out = x.b.front().second; x.b.pop_front(); dirty = true; }
+    }
     if (b->auon) for (auto& a : b->au) if (a.next == n) {
-      a.next += a.half; uint64_t CS = 1ull << a.cs, CK = 1ull << a.sck, MO = 1ull << a.mosi; b->xd |= CS | CK | MO;
+      if (a.ph == 0 && b->auon == 2) { a.next += a.half; continue; }
+      dirty = true; a.next += a.half; uint64_t CS = 1ull << a.cs, CK = 1ull << a.sck, MO = 1ull << a.mosi; b->xd |= CS | CK | MO;
       if (a.ph == 0) { b->xv &= ~(CS | CK); a.ph = 1; }                          // select
       else if (a.ph == 1) {                                                    // clock low: next data bit, or the end
         b->xv &= ~CK;
@@ -109,7 +133,8 @@ int bs_run(Board* b, uint64_t until, uint64_t watch) {
       } else if (a.ph == 2) { a.in[a.bit / 8] = uint8_t(a.in[a.bit / 8] << 1 | (b->val >> a.miso & 1)); b->xv |= CK; a.bit++; a.ph = 1; }
       else { b->xv |= CS; a.plan(); }
     }
-    for (auto& c : b->ch) if (c.next == n) { c.clk = !c.clk; c.v->clk = c.clk; c.v->eval(); c.next += c.half; b->cycles += c.clk; }
+    for (auto& c : b->ch) if (c.next == n) { c.clk = !c.clk; c.v->clk = c.clk; c.v->eval(); c.next += c.half; b->cycles += c.clk; uint32_t o = c.pins(); if (o != c.out) { c.out = o; dirty = true; } }
+    if (!dirty) continue;
     b->settle();
     if ((b->val ^ v0) & watch) return 1;
   }
@@ -147,6 +172,7 @@ int bs_auto(Board* b, int cs, int sck, int mosi, int miso, uint64_t half, int co
 void bs_auto_on(Board* b, int on) { b->auon = on; for (auto& a : b->au) if (a.next <= b->t) a.next = b->t + a.half; }
 int bs_auto_idle(Board* b, int i) { return b->au[i].ph == 0; }
 void bs_auto_send(Board* b, int i, uint32_t w) { b->au[i].tx.push_back(w); }
+void bs_auto_drop(Board* b, int i) { b->au[i].tx.clear(); }
 int bs_auto_left(Board* b, int i) { return (int)b->au[i].tx.size(); }
 int bs_auto_recv(Board* b, int i, uint32_t* out, int max) { auto& r = b->au[i].rx; int n = (int)r.size() < max ? (int)r.size() : max; for (int k = 0; k < n; k++) out[k] = r[k]; r.erase(r.begin(), r.begin() + n); return n; }
 size_t bs_tlen(Board* b) { return b->tr.size(); }

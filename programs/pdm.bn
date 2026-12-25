@@ -1,0 +1,28 @@
+; PDM microphones: two microphones share one data wire, one speaks while the clock is high, the other while it is low.
+; The left one (select pin high) is valid while the clock is high and lets go of the wire while it is low. The right one does the opposite.
+; Every bit is one sample of a 1-bit signal. It is taken just before the clock changes. The clock runs at 1 to 3.25 MHz.
+; A drives the clock, B is both microphones. A's queue: how many bytes to take. The records hold left, right, left, right, ...
+; Source: https://www.st.com/resource/en/datasheet/mp34dt05-a.pdf (table 6)
+.name PDM microphones
+.param HALF = 20
+.pins clk dat
+.tag lr 0
+        edge A clk 0 @HALF
+start:  sys frame
+        load A fifo wait
+        sys leno                ; only A knows the number; the others see the clock
+by:     load B fifo else=0x55
+        set l0 4
+b:      edge A clk 1 @HALF
+        drv B dat z             ; the right one lets go
+        bit B:dat @3            ; the left one speaks
+        get B:dat @(HALF-4)
+        edge A clk 0 @HALF
+        drv B dat z
+        bit B:dat @3
+        get B:dat @(HALF-4)
+        loop l0 b
+        push r1 tag=lr
+        jnot roleA by
+        loop l1 by
+        jmp start

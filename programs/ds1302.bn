@@ -1,0 +1,68 @@
+; DS1302 clock chip: three wires, least significant bit first. The first bit of the command says who sends the data.
+; Command byte: bit 0 = read, bits 5:1 = address (31 = burst), bit 6 = RAM, bit 7 = 1. CE is high during a transfer.
+; Bits go into the chip at the rising clock edge. In a read, the chip puts out the first bit right after the falling edge that ends the command,
+; and lets go of the wire at every rising edge. So the controller takes the bit shortly before that edge.
+; A's queue: command, then for a write the data bytes, for a read any item per byte, then (3, 0) = end. B's queue: the bytes it answers.
+; Source: https://www.mikrocontroller.net/attachment/426796/DS1302.pdf
+.name DS1302
+.param HALF = CLK / 1000000     ; 1 us
+.pins ce sclk io
+.guard ce sclk
+.time h = HALF
+.time e = HALF * 7 / 8
+.tag cmd 0
+.tag wdata 1
+.tag rdata 2
+.tag end 3
+        drv A sclk 0            ; the clock must be low before CE rises
+        edge A ce 0 @h
+start:  sys frame
+        load A fifo wait rev
+        edge A ce 1 @h
+        set l0 8
+c:      bit A:io
+        edge A sclk 1 @h
+        get A:io
+        jlast l0 cl
+        edge A sclk 0 @h loop l0 c
+cl:     push r0 tag=cmd rev
+        jr r0 0x80 0x80 turn    ; the first bit is a 1: read
+wr:     edge A sclk 0 @h
+        load A fifo wait rev
+        bit A:io
+        sys event
+        set l0 8
+        choice A sclk 1 ce @h
+        jmp w1
+        jmp start
+        jmp done
+w:      bit A:io
+        edge A sclk 1 @h
+w1:     get A:io
+        jlast l0 wl
+        edge A sclk 0 @h loop l0 w
+wl:     push r0 tag=wdata rev
+        jmp wr
+turn:   drv A io z @h/2         ; hold time, then the wire is free
+        load A fifo wait
+rd:     edge A sclk 0 @h
+        load B fifo else=0xFF rev
+        set l0 8
+r:      bit B:io
+        get B:io @e             ; before the rising edge
+        jlast l0 rl
+        edge A sclk 1 @h
+        drv B io z
+        edge A sclk 0 @h loop l0 r
+rl:     push r1 tag=rdata rev
+        load A fifo wait
+        choice A sclk 1 ce @h
+        jmp rn
+        jmp start
+        jmp done
+rn:     drv B io z
+        jmp rd
+done:   drv B io z
+        drv A io z              ; (the middle turns round here)
+        push imm=0 tag=end
+        jmp start

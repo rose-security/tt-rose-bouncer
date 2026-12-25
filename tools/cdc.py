@@ -33,7 +33,7 @@ def root(net):                                             # the ports a clock p
         if seq(c): continue
         todo += [p['CLK']] if 'lgcp' in c else [x for a, x in p.items() if a not in OUT]
     return frozenset(r)
-ck = {n: root(p.get('CLK') or p.get('GATE') or p.get('A_CLK')) for n, (c, p) in cells.items() if seq(c)}
+ck = {n: root(p.get('CLK') or p.get('CLK_N') or p.get('GATE') or p.get('GATE_N') or p.get('A_CLK')) for n, (c, p) in cells.items() if seq(c)}
 def name(n):
     c, p = cells[n]; return kind(c) + ' ' + (p.get('Q') or p.get('Q_N') or n)
 def sources(net):
@@ -55,7 +55,7 @@ found = collections.Counter()
 for n, (c, p) in cells.items():
     if not seq(c): continue
     for pin, net in p.items():
-        if pin in OUT or pin in ('CLK', 'GATE', 'A_CLK', 'A_DOUT') or pin.startswith('A_BIST'): continue
+        if pin in OUT or pin in ('CLK', 'CLK_N', 'GATE', 'GATE_N', 'A_CLK', 'A_DOUT') or pin.startswith('A_BIST'): continue
         for y in net.strip('{}').split(','):
             for k, x in sources(y):
                 if k == 'pin' and x == 'rst_n': continue
@@ -64,13 +64,16 @@ for n, (c, p) in cells.items():
                 found[(short(src) if k == 'cell' else src, short(name(n)), '+'.join(sorted(ck[n])), pin)] += 1
 group = collections.defaultdict(set)
 for (a, b, d, pin), k in found.items(): group[d, f'{b}.{pin}'].add(re.sub(r' \(.*| (?=\()', '', re.sub(r'\[\d+\]', '', a)))
-FIRST = ('u_cl.s1', 'u_cl.u1', 'u_gate.sa', 'u_gate.sc')       # first flip-flops of the synchronisers
+# First flip-flops of the synchronisers. sk may hear a spike, because several signals meet in front of it: it only counts with two equal samples.
+# act_s is followed by `opened`. hi is a chain of three that cs_n clears.
+FIRST = ('u_cl.s1', 'u_cl.u1', 'u_gate.sa', 'u_gate.sc', 'u_gate.sk', 'u_gate.act_s', 'u_gate.hi', 'u_eth.n1')
 bad = 0
 for (d, b), a in sorted(group.items()):
     if d == 'clk':                                         # into the main clock: only a synchroniser, or the log's data (held still by its handshake)
-        ok = any(f' {f}[' in f' {b}' for f in FIRST) or ('u_log.mem' in b and a <= {'ff log_data', 'ff u_gate.lbad'})
-    else:                                                  # into the gate: settings that only change while the gate is closed, and its own pins
-        ok = all(x.split()[1] in ('ui_in', 'gmode', 'rn', 'chk_cmd', 'chk_en', 'region', 'u_gate.act', 'u_gate.allow') for x in a)
+        ok = any(f' {f}[' in f' {b}' or f' {f}.' in f' {b}' for f in FIRST) or ('u_log.mem' in b and a <= {'ff log_data', 'ff u_gate.lbad'})
+    else:                                                  # into the gate: settings that only change while the gate is closed, its own pins, and hi:
+                                                           # it falls with cs_n itself. A clock that comes before all this has settled ends the frame (check `soon`)
+        ok = all(x.split()[1] in ('ui_in', 'gmode', 'rn', 'chk_cmd', 'chk_en', 'region', 'fine', 'g_act', 'u_gate.act', 'u_gate.allow', 'u_gate.hi') for x in a)
     bad += not ok
     if not ok or '-v' in sys.argv: print('ok ' if ok else 'BAD', f'{b} ({d}) <- {", ".join(sorted(a))}')
 print(f'{len(group)} places where clocks meet, {bad} bad'); sys.exit(bad > 0)

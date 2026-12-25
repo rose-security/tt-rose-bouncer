@@ -8,10 +8,11 @@ One program text describes a protocol once. It is plain text, one instruction pe
     get A:mosi B:miso @half fold    everybody samples
     push r0 tag=addr                report a byte, and let the rules judge it
 
-Time specs: @12 (clocks), @half (a .time constant), @half/2 /4 /8.
+Time specs: @12 (clocks), @half (a .time constant), @half/2 /4 /8. @12! may never start late: the core then lets go
+of all wires and stops. `.strict` marks every time in the program like that.
 SPDX-License-Identifier: Apache-2.0
 """
-import re, sys, ast, operator
+import os, re, sys, ast, operator
 
 OWN = {'A': 0, 'B': 1, 'ANY': 2}
 COND = {'always': 0, 'crcok': 3, 'lost': 4, 'lerr': 5, 'eop': 6, 'tmo': 7, 'txne': 8, 'roleA': 9, 'roleB': 10, 'long': 11,
@@ -64,8 +65,8 @@ class Program:
 def assemble(text, **params):
     prog = Program(); prog.source = text
     names = {'CLK': params.pop('CLK', 60_000_000)}
-    times = []; od = strm = take = 0; lcfg = {'stuff': 0, 'ones': 0, 'toggle': 0, 'crcinv': 0, 'pb': 0, 'lv': 0}
-    ltab = None; crc = None; pre = None; tmo = None
+    times = []; od = strm = take = grd = 0; lcfg = {'stuff': 0, 'ones': 0, 'toggle': 0, 'crcinv': 0, 'pb': 0, 'lv': 0}
+    ltab = None; crc = None; pre = None; tmo = None; tall = False; strict = os.environ.get('BN_STRICT') == '1'      # a test: all programs strict
     body = []          # (lineno, tokens)
     cond = []          # .if stack: [active, was any branch taken, parent active]
     for no, raw in enumerate(text.splitlines(), 1):
@@ -91,6 +92,10 @@ def assemble(text, **params):
             elif d == '.idle1': prog.idle = sum(1 << prog.pin(p) for p in t[1:])
             elif d == '.stretch': strm = sum(1 << prog.pin(p) for p in t[1:])
             elif d == '.takeover': take = 1
+            elif d == '.guard':                                   # .guard select clock ...: in the middle, nobody may move these wires unseen
+                if prog.pin(t[1]) != 0: raise AsmError('the first guarded wire is the select wire and has to be the first one of .pins')
+                grd = sum(1 << prog.pin(p) for p in t[1:])
+            elif d == '.strict': strict = True                    # every time in this program has the ! mark
             elif d == '.time':
                 v = evaluate(' '.join(t[2:]).lstrip('= '), names)
                 if not 0 <= v <= 65535: raise AsmError(f'time {t[1]} = {v} does not fit 16 bits')
@@ -98,8 +103,9 @@ def assemble(text, **params):
                 if len(times) > 4: raise AsmError('at most 4 .time constants')
             elif d == '.need':                                    # .need condition: this program only works like that
                 if not evaluate(' '.join(t[1:]), names): raise AsmError('this program needs ' + ' '.join(t[1:]))
-            elif d == '.pre': pre = evaluate(t[1], names)
-            elif d == '.timeout': tmo = evaluate(' '.join(t[1:]), names)
+            elif d == '.pre': pre = evaluate(' '.join(t[1:]), names)
+            elif d == '.timeout':                                 # .timeout expr all: every edge and choice, except those marked `idle` or `rdy`
+                tall = t[-1] == 'all'; tmo = evaluate(' '.join(t[1:len(t) - tall]), names)
             elif d == '.tag': prog.tags[t[1]] = evaluate(t[2], names)
             elif d == '.line':      # .line table=0x... stuff=5 ones toggle crcinv pb=1 lv=1
                 for f in t[1:]:
@@ -134,7 +140,8 @@ def assemble(text, **params):
     if ltab is not None: auto('ltab', ltab)
     lc = lcfg['stuff'] | lcfg['ones'] << 3 | lcfg['toggle'] << 4 | lcfg['crcinv'] << 5 | lcfg['pb'] << 6 | lcfg['lv'] << 7
     if lc: auto('lcfg', lc)
-    if od or strm or take: auto('pins', od | take << 4 | strm << 8)
+    if grd & strm: raise AsmError('.guard and .stretch do not go together')
+    if od or strm or take or grd: auto('pins', od | take << 4 | strm << 8 | grd << 12)
 
     def pin(s):
         if s not in prog.pins: raise AsmError(f'unknown pin {s!r}')
@@ -150,12 +157,24 @@ def assemble(text, **params):
         if not 0 <= v <= 255: raise AsmError(f'time {v} needs a .time constant (more than 255)')
         return v
 
-    def options(toks, allowed):
+    def limit(o, tv):
+        """the tmo bit of an edge or choice"""
+        if 'idle' in o and not tall: raise AsmError('`idle` only means something after .timeout ... all')
+        on = 'tmo' in o or (tall and not 'idle' in o and not 'rdy' in o)
+        if on and tmo is None: raise AsmError('`tmo` needs a .timeout')
+        at = tv & 255 if not tv & 256 else times[tv & 3][1] >> (tv >> 2 & 3)
+        if on and tall and at >= tmo: raise AsmError(f'the timeout ({tmo}) comes before the time of this step ({at}): mark it `idle` or use a longer .timeout')
+        return on
+
+    def options(toks, allowed, mark=None):
         """-> (dict of options, ts value)"""
         o = {}; tv = 0; i = 0
         while i < len(toks):
             k = toks[i]
-            if k.startswith('@'): tv = ts(k)
+            if k.startswith('@') and k.endswith('!'):      # may never start late
+                if mark is None: raise AsmError('this instruction has no ! mark')
+                tv = ts(k[:-1]) | 1 << mark
+            elif k.startswith('@'): tv = ts(k); tv |= (strict and tv > 0 and mark is not None) << (mark or 0)
             elif k == 'loop' and 'loop' in allowed: o['loop'] = (toks[i + 1], toks[i + 2]); i += 2
             else:
                 n, _, v = k.partition('=')
@@ -195,23 +214,23 @@ def assemble(text, **params):
             if not t: continue
             op, a = t[0], t[1:]
             if op == 'edge':
-                o, tv = options(a[3:], ('rdy', 'tmo', 'keep', 'loop')); lb, lab = loopbits(o)
-                w = 1 << 28 | OWN[a[0]] << 26 | pin(a[1]) << 24 | lvl(a[2]) << 23 | ('rdy' in o) << 22 | ('tmo' in o) << 21 | ('keep' in o) << 20 | lb | tv
+                o, tv = options(a[3:], ('rdy', 'tmo', 'idle', 'keep', 'loop'), 17); lb, lab = loopbits(o)
+                w = 1 << 28 | OWN[a[0]] << 26 | pin(a[1]) << 24 | lvl(a[2]) << 23 | ('rdy' in o) << 22 | limit(o, tv) << 21 | ('keep' in o) << 20 | lb | tv
                 emit(no, line, withlab(w, lab))
             elif op == 'tick':
-                o, tv = options(a, ('keep', 'loop')); lb, lab = loopbits(o)
+                o, tv = options(a, ('keep', 'loop'), 17); lb, lab = loopbits(o)
                 emit(no, line, withlab(2 << 28 | ('keep' in o) << 20 | lb | tv, lab))
             elif op in ('bit', 'get'):
                 ow, rest = owners(a)
-                o, tv = options(rest, ('line', 'diff', 'crc', 'raw') + (('last', 'fold', 'arb') if op == 'get' else ()))
+                o, tv = options(rest, ('line', 'diff', 'crc', 'raw') + (('last', 'fold', 'arb') if op == 'get' else ()), 15 if op == 'bit' else 12)
                 chip = 0 if o.get('line', True) is True else int(o['line'])
                 w = (3 if op == 'bit' else 4) << 28 | ow | ('line' in o) << 21 | chip << 19 | ('diff' in o) << 18 | ('crc' in o) << 17 | ('raw' in o) << 16 | tv
                 if op == 'get': w |= ('last' in o) << 15 | ('fold' in o) << 14 | ('arb' in o) << 13
                 emit(no, line, withlab(w, None))
             elif op == 'choice':
-                o, tv = options(a[4:], ('tmo',))
+                o, tv = options(a[4:], ('tmo', 'idle'))
                 if a[1] == a[3]: raise AsmError('choice needs two different pins')
-                emit(no, line, withlab(5 << 28 | OWN[a[0]] << 26 | pin(a[1]) << 24 | lvl(a[2]) << 23 | ('tmo' in o) << 21 | pin(a[3]) << 19 | tv, None))
+                emit(no, line, withlab(5 << 28 | OWN[a[0]] << 26 | pin(a[1]) << 24 | lvl(a[2]) << 23 | limit(o, tv) << 21 | pin(a[3]) << 19 | tv, None))
             elif op == 'load':
                 o, _ = options(a[1:], ('fifo', 'imm', 'wait', 'rev', 'else', 'sel'))
                 v = evaluate(str(o.get('imm', o.get('else', '0xFF'))), names) & 255
@@ -241,7 +260,7 @@ def assemble(text, **params):
                     emit(no, line, withlab(setw('crch', v >> 16), None)); emit(no, line, withlab(setw('crcl', v), None))
                 else: emit(no, line, withlab(setw(a[0], evaluate(' '.join(a[1:]), names)), None))
             elif op == 'drv':
-                o, tv = options(a[3:], ('solo',))
+                o, tv = options(a[3:], ('solo',), 20)
                 emit(no, line, withlab(11 << 28 | OWN[a[0]] << 26 | pin(a[1]) << 24 | (2 if a[2] == 'z' else lvl(a[2])) << 22 | ('solo' in o) << 21 | tv, None))
             elif op == 'sys':
                 w = 0
@@ -265,6 +284,11 @@ def assemble(text, **params):
 
 
 if __name__ == '__main__':
-    p = assemble(open(sys.argv[1]).read(), **{k: int(v, 0) for k, v in (x.split('=') for x in sys.argv[2:])})
+    js = '--json' in sys.argv; a = [x for x in sys.argv[1:] if x != '--json']
+    p = assemble(open(a[0]).read(), **{k: evaluate(v, {}) for k, v in (x.split('=') for x in a[1:])})
+    if js:                                                        # for host/bouncer.py. checksum: the word that the guard wants behind the program
+        import json, zlib
+        c = zlib.crc32(b''.join(w.to_bytes(4, 'big') for w in p.words)).to_bytes(4, 'little')
+        print(json.dumps(dict(name=p.name, words=p.words, pins=p.pins, idle=p.idle, tags=p.tags, checksum=int.from_bytes(c, 'big')))); sys.exit()
     print(f'; {p.name}: {len(p.words)} words, pins {p.pins}, idle {p.idle:04b}, tags {p.tags}')
     for i, (w, (no, l)) in enumerate(zip(p.words, p.lines)): print(f'{i:02x}: {w:08x}  {l}')

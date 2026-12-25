@@ -1,0 +1,61 @@
+; RC6 infrared, mode 0: a long leader, 21 Manchester bits, the toggle bit twice as long, as seen at the output of an IR receiver (idle high).
+; t = 16 periods of 36 kHz = 444 us. Leader 6t burst + 2t pause, then start bit 1, three mode bits, toggle bit (2t per half), address, command,
+; most significant bit first. A 1 is burst then pause (the other way round than RC5). At least 6t of silence between two frames.
+; Source: https://www.sbprojects.net/knowledge/ir/rc6.php
+; A's queue: {mode[2:0], toggle, 0000}, address, command. Everybody follows the edge in the middle of each bit, so clocks may differ.
+.name RC6 infrared
+.param GAP = 2667               ; silence before a frame, us: at least 6t
+.pins d
+.idle1 d
+.pre CLK/1000000-1
+.line table=0x2121              ; 1 = low high, 0 = high low
+.time ld = 2667
+.time h2 = 889                  ; 2t; the half of a normal bit is @h2/2
+.time gap = GAP
+.tag mode 0                     ; mode * 2 + toggle
+.tag addr 1
+.tag cmd 2
+.timeout 8000 all               ; the longest part is the 2.7 ms at the start
+start:  sys frame
+        load A fifo wait
+        edge A d 0 @gap idle    ; leader
+        edge A d 1 @ld
+        edge A d 0 @h2          ; start bit = 1
+        edge A d 1 @h2/2
+        tick @h2/2
+        sys clr0
+        set l0 3
+a:      bit A:d line=0
+        get A:d line=0 @h2/4
+        sys track=d             ; the edge in the middle of the bit sets the timer right
+        tick @h2/2
+        bit A:d line=1
+        get A:d line=1 last @h2/4
+        sys untrack
+        tick @h2/2 loop l0 a
+        bit A:d line=0          ; toggle bit
+        get A:d line=0 @h2/2
+        sys track=d
+        tick @h2
+        bit A:d line=1
+        get A:d line=1 last @h2/2
+        sys untrack
+        tick @h2
+        push r0 tag=mode
+        set l1 2
+by:     load A fifo wait
+        set l0 8
+b:      bit A:d line=0
+        get A:d line=0 @h2/4
+        sys track=d
+        tick @h2/2
+        bit A:d line=1
+        get A:d line=1 last @h2/4
+        sys untrack
+        tick @h2/2 loop l0 b
+        jlast l1 last
+        push r0 tag=addr
+        loop l1 by
+last:   push r0 tag=cmd
+        edge A d 1              ; nobody may take the end of a 0 for a new leader
+        jmp start

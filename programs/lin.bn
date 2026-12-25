@@ -12,6 +12,7 @@
 .time bt = CLK / BAUD
 .time br = CLK / BAUD * 13
 .time lo = CLK / BAUD * 10
+.timeout min(CLK / BAUD * 20, 65535)      ; no byte for so long: the frame is over (nobody has answered)
 .tag break 0
 .tag id 1
 .tag data 2
@@ -20,10 +21,10 @@ start:  sys frame
         edge A d 0 @bt
         edge A d 1 @br
         jnot long@lo start      ; a short pulse is not a break
-        push imm=0 tag=break
+brk:    push imm=0 tag=break
         set l1 2                ; sync byte and id
 hb:     load A fifo wait rev
-        edge A d 0 @bt
+        edge A d 0 tmo @bt
         set l0 8
 h:      tick @bt
         bit A:d
@@ -31,12 +32,14 @@ h:      tick @bt
         loop l0 h
         tick @bt
         drv A d 1
+        tick keep @bt/2
+        jnot x.d low            ; no stop bit: this is a break, a new frame begins
         tick @bt loop l1 hb
         push r0 tag=id rev
         set l1 LEN
         jr r0 rev8(BMASK) rev8(BVAL) bans
 aans:   load A fifo wait rev    ; A answers itself
-        edge A d 0 @bt
+        edge A d 0 tmo @bt
         set l0 8
 a:      tick @bt
         bit A:d
@@ -44,11 +47,13 @@ a:      tick @bt
         loop l0 a
         tick @bt
         drv A d 1
+        tick keep @bt/2
+        jnot x.d low
         push r0 tag=data rev
         tick @bt loop l1 aans
         jmp start
 bans:   load B fifo wait rev
-        edge B d 0 @bt
+        edge B d 0 tmo @bt
         set l0 8
 bb:     tick @bt
         bit B:d
@@ -56,6 +61,12 @@ bb:     tick @bt
         loop l0 bb
         tick @bt
         drv B d 1
+        tick keep @bt/2
+        jnot x.d low
         push r1 tag=data rev
         tick @bt loop l1 bans
         jmp start
+low:    sys frame
+        jif roleA start
+        edge A d 1
+        jmp brk

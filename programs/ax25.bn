@@ -1,0 +1,102 @@
+; AX.25 / HDLC with NRZI on one wire, 9600 bit/s (packet radio, between the TNC and the modem; also SDLC loops). A talks, B hears.
+; No clock wire: a 0 changes the level, a 1 keeps it, after five ones a 0 is inserted. So there is always an edge to follow.
+; Flags 0x7E, bytes LSB first, check sequence CRC-16 x16+x12+x5+1 (preset to ones, inverted, highest bit first).
+; The program makes flags and check sequence. Receivers check it: end 0 = good, 1 = wrong, 2 = aborted (seven ones).
+; Source: https://www.ax25.net/AX25.2.2-Jul%2098-2.pdf (3.1 flag, 3.6 bit stuffing, 3.7 FCS, 3.8 bit order)
+; A's queue: bytes, then (1, 0) = end of frame.
+.name AX.25
+.param BAUD = 9600
+.param FLAGS = 3                ; flags before a frame (TXDELAY)
+.pins d
+.line table=0x0101 toggle stuff=5 ones crcinv
+.crc 16 0x1021
+.time bt = CLK / BAUD
+.tag data 0
+.tag end 1
+        drv A d 0
+        sys line track=d
+start:  sys frame clr0
+        jnot roleA rx
+w:      jnot txne w
+        tick @bt
+        set l1 FLAGS
+f1:     load A imm=0x7E
+        set l0 8
+f:      bit A:d line raw
+        get A:d line raw last
+        tick @bt loop l0 f
+        loop l1 f1
+        set crc 0xFFFF0000
+        load A fifo wait rev
+by:     set l0 8
+b:      bit A:d line
+        get A:d line last fold
+        tick @bt loop l0 b
+        push r0 tag=data rev
+        load A fifo wait rev
+        jnot sel0 by
+        set l1 2                ; the check sequence
+c1:     set l0 8
+c:      bit A:d line crc
+        get A:d line crc last fold
+        tick @bt loop l0 c
+        push r0 tag=data rev
+        loop l1 c1
+        load A imm=0x7E
+        jnot due g
+        bit A:d line            ; a stuff bit can follow the last bit
+        get A:d line last
+        tick @bt
+g:      set l0 8
+h:      bit A:d line raw
+        get A:d line raw last
+        tick @bt loop l0 h
+        push imm=0 tag=end
+        jmp start
+
+rx:     bit A:d                 ; the middle: pass d on from here on
+hunt:   get A:d line raw last @bt/2
+        tick @bt
+        jrn r0 0xFF 0x7E hunt
+flag:   set l1 1                ; 1 = no byte since the flag
+        set crc 0xFFFF0000
+ry:     set l0 8
+r:      get A:d line last fold @bt/2
+        jif lerr six
+        tick @bt loop l0 r
+        push r0 tag=data rev
+        set l1 0
+        jmp ry
+six:    tick @bt                ; six ones: a flag, or an abort
+        get A:d line raw last @bt/2
+        sys frame
+        jr r0 1 1 abort
+        jlast l1 again          ; one more flag
+; A good frame and the flag up to its five ones leave the CRC register at one fixed value. The next 16 steps bring it to 0.
+; The wire does not move now: that reads as a 1. With "crc" the CRC takes the inverted bit.
+        get A:d line raw last fold
+        get A:d line raw last fold
+        get A:d line raw last crc fold
+        get A:d line raw last fold
+        get A:d line raw last crc fold
+        get A:d line raw last crc fold
+        get A:d line raw last crc fold
+        get A:d line raw last crc fold
+        get A:d line raw last fold
+        get A:d line raw last fold
+        get A:d line raw last fold
+        get A:d line raw last fold
+        get A:d line raw last fold
+        get A:d line raw last crc fold
+        get A:d line raw last crc fold
+        get A:d line raw last fold
+        jif crcok good
+        push imm=1 tag=end
+        jmp again
+good:   push imm=0 tag=end
+again:  tick @bt
+        jmp flag
+abort:  tick @bt
+        jlast l1 hunt
+        push imm=2 tag=end
+        jmp hunt

@@ -19,7 +19,8 @@ static uint32_t rnd(uint32_t n) { return rg() % n; }
 static bool chance(int pct) { return (int)rnd(100) < pct; }
 
 static uint32_t rts() { return chance(70) ? rnd(chance(70) ? 12 : 60) : 256 | rnd(4) << 2 | rnd(4); }
-static uint32_t rinstr(int len) {
+static int strictp = 0;                                           // percent of the timed instructions that must not start late
+static uint32_t rinstr0(int len) {
   uint32_t w = (uint32_t)rg(), t = rnd(len) << 9;
   switch (rnd(30)) {
     case 0: { uint32_t b = 1u << rnd(19); if (b == 1 && !chance(5)) b = 2; if (chance(30)) b |= 1u << (1 + rnd(14)); return b | rnd(4) << 8; }
@@ -39,11 +40,16 @@ static uint32_t rinstr(int len) {
       if (d == 5) v = chance(70) ? 0 : rnd(4);
       if (d == 6 || d == 7) v = rnd(6);
       if (d == 14 && chance(60)) v &= 0x01F;
+      if (d == 14 && chance(60)) v &= 0x0FFF;
       return 10u << 28 | d << 24 | v;
     }
     case 28: return 11u << 28 | (w & 0x0FE00000) | rts();
     default: return (12 + rnd(4)) << 28 | (w & 0x0FFFFFFF);
   }
+}
+static uint32_t rinstr(int len) {
+  static const uint32_t mark[16] = {0, 1u << 17, 1u << 17, 1u << 15, 1u << 12, 0, 0, 0, 0, 0, 0, 1u << 20, 0, 0, 0, 0};
+  uint32_t w = rinstr0(len); return chance(w >> 28 == 1 ? 5 * strictp : strictp) ? w | mark[w >> 28] : w;   // EDGE more often: there the mark only counts for the owner
 }
 
 int main(int argc, char** argv) {
@@ -58,13 +64,26 @@ int main(int argc, char** argv) {
     v->clk = 1; v->eval(); v->clk = 0; v->rst_n = 1; v->eval();
     struct W { uint16_t a; uint32_t d; }; vector<W> q;
     vector<vector<uint32_t>> prog(NC);
+    bool guarded = false;
     auto cfgcore = [&](int c) {
-      int len = 8 + rnd(40);
+      int len = 8 + rnd(40); strictp = chance(35) ? 12 : 0;
       prog[c].assign(256, 0);
       for (int i = 0; i < 256; i++) prog[c][i] = i < len ? rinstr(len) : (8u << 28);   // the rest jumps to 0
+      if (strictp) {                                                             // edges that start in time and then wait: for data, or for a wire that somebody holds low
+        prog[c][0] = 10u << 28 | 14u << 24 | rnd(16);
+        for (int k = 0; k < 3; k++) { int i = 1 + rnd(len - 3); prog[c][i] = 1u << 14; prog[c][i + 1] = 1u << 28 | rnd(2) << 26 | rnd(4) << 24 | rnd(2) << 23 | rnd(2) << 22 | 1u << 17 | (3 + rnd(30)); }
+      }
+      if (guarded) {                                                             // guarded pins, with a frame, edges, a choice and reads that look at them
+        prog[c][0] = 10u << 28 | 14u << 24 | (1 + rnd(15)) << 12 | (chance(30) ? rnd(16) : 0);
+        for (int k = 0; k < 4; k++) {
+          int i = 1 + rnd(len - 4); uint32_t p = rnd(3), v = rnd(2);
+          prog[c][i] = chance(60) ? 1u << 1 : prog[c][i]; prog[c][i + 1] = chance(50) ? 1u << 28 | p << 24 | v << 23 | rnd(4) : 5u << 28 | (1 + rnd(3)) << 24 | v << 23 | rnd(4);
+          prog[c][i + 2] = 4u << 28 | 1u << 27 | rnd(4) << 25 | rnd(6);
+        }
+      }
       for (int i = 0; i < 256; i++) q.push_back({(uint16_t)(c << 8 | i), prog[c][i]});
       auto wr = [&](int r, uint32_t d) { q.push_back({(uint16_t)(1 << 12 | c << 8 | r), d}); };
-      wr(0, rnd(4) | rnd(16) << 4);
+      wr(0, rnd(4) | (uint32_t)chance(30) << 2 | rnd(16) << 4);
       uint32_t mx = 0, my = 0;
       for (int p = 0; p < 4; p++) { mx |= (chance(92) ? 16 | (chance(80) ? rnd(8) : rnd(16)) : 0) << 5 * p; my |= (chance(92) ? 16 | (chance(80) ? rnd(8) : rnd(16)) : 0) << 5 * p; }
       wr(1, mx); wr(2, my); wr(3, rg() & 0xFFFF);
@@ -72,7 +91,9 @@ int main(int argc, char** argv) {
       for (int i = rnd(10); i > 0; i--) wr(4, rnd(1024));
     };
     if (chance(70)) q.push_back({2 << 12 | 3, 2});
-    for (int c = 0; c < NC; c++) cfgcore(c);
+    for (int c = 0; c < NC; c++) { guarded = chance(25); cfgcore(c); }
+    bool calm = chance(35);                                                      // wires that change one by one, as real ones do
+    bool slow = chance(30);                                                      // a host that rarely sends: programs run out of data
     q.push_back({2 << 12 | 0, (1u << NC) - 1});
     uint8_t ui = rg(), uio = 0xFF; int hold = 0; size_t qi = 0; int lim = cycles + (int)q.size();
     uint32_t runmask = 0;
@@ -82,7 +103,7 @@ int main(int argc, char** argv) {
       if (qi < q.size()) { in.bus_we = 1; in.bus_addr = q[qi].a; in.bus_wdata = q[qi].d; qi++; }
       else if (chance(4)) {   // host traffic while running
         int c = rnd(NC), k = rnd(20); in.bus_addr = 1 << 12 | c << 8;
-        if (k < 7) { in.bus_we = 1; in.bus_addr |= 4; in.bus_wdata = rnd(1024); }
+        if (k < 7 && !(slow && chance(90))) { in.bus_we = 1; in.bus_addr |= 4; in.bus_wdata = rnd(1024); }
         else if (k < 12) { in.bus_re = 1; in.bus_addr |= 5; }
         else if (k < 15) { in.bus_re = 1; in.bus_addr |= 6; }
         else if (k == 15) { in.bus_we = 1; in.bus_addr |= 6; }
@@ -91,7 +112,8 @@ int main(int argc, char** argv) {
         else if (k == 18) { in.bus_re = 1; in.bus_addr |= rnd(12); }
         else if (chance(15)) { in.bus_we = 1; in.bus_addr = 2 << 12; in.bus_wdata = rnd(1 << NC); if (chance(80)) q.push_back({2 << 12, (1u << NC) - 1}); }
       }
-      if (hold-- <= 0) { hold = rnd(chance(50) ? 4 : 30); ui = rg(); uio = chance(60) ? 0xFF : rg(); if (chance(30)) uio = rg(); }
+      if (calm) { if (hold-- <= 0) { hold = rnd(chance(50) ? 6 : 40); if (chance(50)) ui ^= 1 << rnd(8); else uio ^= 1 << rnd(8); } }
+      else if (hold-- <= 0) { hold = rnd(chance(50) ? 4 : 30); ui = rg(); uio = chance(60) ? 0xFF : rg(); if (chance(30)) uio = rg(); }
       // the pads feed back: a pin the chip drives reads back its own value (wired-AND with the outside for low)
       v->eval();
       uint8_t oe = v->uio_oe, o = v->uio_out;

@@ -1,0 +1,55 @@
+; Left-justified digital audio: 24-bit samples in 32-clock slots. The first bit comes in the same clock as the change of the frame wire.
+; The frame wire is high for the left channel, low for the right one. (I2S: the other way round, and one clock later.)
+; Data changes after the falling clock edge and is taken at the rising edge, most significant bit first. The last 8 clocks of a slot carry zeros.
+; A drives all three wires. A's queue: 3 bytes left, 3 bytes right, ...
+; Source: https://ti.com/document-viewer/PCM1841-Q1/datasheet/GUID-15650855-F83A-4995-A113-D6D185F0FF98
+.name Left-justified audio
+.param HALF = 10
+.param BYTES = 3
+.param PAD = 8                  ; empty clocks after the sample
+.pins bck lr sd
+.tag left 0
+.tag right 1
+        drv A bck 0
+        drv A sd 0
+        edge A lr 0 @HALF
+        load A fifo wait
+        jmp l0r
+left:   sys frame
+        load A fifo wait
+        edge A bck 0 @HALF
+l0r:    edge A lr 1 @2          ; the left slot begins
+        set l1 BYTES
+lb:     set l0 8
+l:      bit A:sd
+        edge A bck 1 @HALF
+        get A:sd
+        jlast l0 ll
+        edge A bck 0 @HALF loop l0 l
+ll:     push r0 tag=left
+        jlast l1 lp
+        load A fifo else=0
+        edge A bck 0 @HALF loop l1 lb
+lp:     set l0 PAD
+lz:     edge A bck 0 @HALF
+        drv A sd 0
+        edge A bck 1 @HALF loop l0 lz
+        load A fifo else=0
+        edge A bck 0 @HALF
+        edge A lr 0 @2          ; the right slot begins
+        set l1 BYTES
+rb:     set l0 8
+r:      bit A:sd
+        edge A bck 1 @HALF
+        get A:sd
+        jlast l0 rl
+        edge A bck 0 @HALF loop l0 r
+rl:     push r0 tag=right
+        jlast l1 rp
+        load A fifo else=0
+        edge A bck 0 @HALF loop l1 rb
+rp:     set l0 PAD
+rz:     edge A bck 0 @HALF
+        drv A sd 0
+        edge A bck 1 @HALF loop l0 rz
+        jmp left

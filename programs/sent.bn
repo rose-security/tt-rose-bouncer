@@ -2,7 +2,8 @@
 ; The timer counts eighths of a tick. Listeners report the measured time: value = round(time / 8) - 12. A reports nothing.
 ; A's queue: number of ticks - 6 for every pulse (sync = 50, nibble n = n + 6).
 .name SENT
-.param EIGHTH = 22              ; clocks in an eighth of a tick: 22 = 2.9 us per tick
+.param TICK = 3                 ; us
+.param EIGHTH = round(CLK / 1000000 * TICK / 8)
 .pins d
 .idle1 d
 .pre EIGHTH-1
@@ -22,6 +23,7 @@ rx:     edge A d 0
         jif long@sy sync
         push tc tag=nibble
         jmp up
-sync:   push imm=0 tag=sync
+sync:   sys frame
+        push imm=0 tag=sync
 up:     edge A d 1 keep
         jmp rx

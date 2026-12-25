@@ -1,0 +1,94 @@
+; Qi wireless charging, messages from the phone to the charger (the demodulated load signal): 2 kHz biphase, bytes with start, parity and stop bit.
+; Every bit is 0.5 ms and starts with an edge, a 1 has one more edge in the middle. 11 to 25 ones, then the bytes: start bit 0, 8 bits least significant
+; first, odd parity, stop bit 1. Header, message (its length follows from the header), checksum = XOR of all bytes before it. Then the line is quiet.
+; Source: https://www.wirelesspowerconsortium.com/media/mxdjdezs/qi-v13-comms-physical.pdf
+; A's queue: header, message, checksum (select 1 = last byte). The chip makes and checks the parity bits.
+.name Qi
+.param BT = 500                 ; bit time in us
+.param ONES = 16                ; length of the preamble
+.param GAP = 7000               ; silence between two packets
+.pins d
+.pre CLK/1000000-1
+.crc 1 1
+.line table=0x3131 toggle
+.time bt = BT
+.time b34 = BT*3/4
+.time tb = BT*9/8               ; receivers wait a bit longer than a bit for the edge. A: exactly a bit
+.time gap = GAP
+.tag data 0
+.tag end 1                      ; the line is quiet
+.tag bad 2                      ; parity, stop bit or line code is wrong
+start:  sys frame
+        jnot roleA hunt
+        set k2 BT
+s:      jnot txne s
+        load A imm=0xFF
+        set l0 ONES
+        tick @gap
+p:      bit A:d line=0
+        get A:d line=0 @bt/4
+        bit A:d line=1 @bt/2
+        get A:d line=1 last @b34
+        tick @bt loop l0 p
+        jmp st
+hunt:   drv A d z               ; (the middle starts to pass on the signal)
+        sys track=d
+y:      tick @tb                ; quiet: the next edge is the start of the first bit
+        jif long@tb y
+x:      get A:d line=0 @bt/4
+        tick @tb
+        jif long@tb y
+        jnot long@b34 x         ; ones: an edge every half bit. The first whole bit is the start bit
+        sys untrack
+        jmp by
+st:     load A imm=0            ; start bit
+        bit A:d line=0
+        get A:d line=0 @bt/4
+        bit A:d line=1 @bt/2
+        get A:d line=1 last @b34
+        jr r0 1 1 err
+        sys track=d             ; every bit starts with an edge: follow it
+        tick @tb
+        sys untrack
+        jif roleA by
+        jif long@tb fin         ; one more edge and then nothing: that was the end of the last stop bit
+by:     load A fifo wait rev
+        set crc 0x80000000      ; odd parity
+        set l0 8
+b:      bit A:d line=0
+        get A:d line=0 @bt/4
+        bit A:d line=1 @bt/2
+        get A:d line=1 last fold @b34
+        sys track=d
+        tick @tb
+        sys untrack
+        loop l0 b
+        push r0 tag=data rev
+        bit A:d line=0 crc
+        get A:d line=0 crc @bt/4
+        bit A:d line=1 crc @bt/2
+        get A:d line=1 last crc fold @b34
+        sys track=d
+        tick @tb
+        bit A:d line=0          ; stop bit: 1 (the byte is followed by ones)
+        get A:d line=0 @bt/4
+        sys untrack
+        bit A:d line=1 @bt/2
+        get A:d line=1 last @b34
+        jif lerr err
+        jnot crcok err
+        jr r0 1 0 err
+        sys track=d
+        tick @tb
+        sys untrack
+        jif sel0 fin
+        jif roleA st
+        jnot long@tb st
+fin:    push imm=0 tag=end
+        jnot roleA start
+        bit A:d line=0          ; the edge at the end of the stop bit
+        get A:d line=0 @bt/4
+        tick @gap/2
+        jmp start
+err:    push imm=0 tag=bad
+        jmp start

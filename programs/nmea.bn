@@ -1,0 +1,96 @@
+; NMEA 0183 (GPS receivers, ship instruments): 4800 baud 8N1, text sentences with a checksum in hex. Example: $HEHDT,274.0,T*hh. The program reads the two hex digits and checks them.
+; hh is the XOR of all characters between $ and *. A CRC with the polynomial x^8 + 1 is exactly that: a ring of 8 bits, every bit is XORed into its place.
+; "$" or "!" starts a sentence. A sentence without * is allowed, it gets no "sum" record. A's queue: the characters, the host makes the checksum.
+; https://en.wikipedia.org/wiki/NMEA_0183
+.name NMEA 0183
+.param BAUD = 4800
+.pins d
+.idle1 d
+.crc 8 1
+.time bt = CLK / BAUD
+.tag char 0
+.tag sum 1                      ; 1 = right
+start:  sys frame
+        load A fifo wait rev
+        edge A d 0 @bt
+        set l0 8
+s:      tick @bt
+        bit A:d
+        get A:d @bt/2
+        loop l0 s
+        push r0 tag=char rev
+        tick @bt
+        drv A d 1
+        tick keep @bt/2
+        jr r0 0xFF rev8(0x24) by1       ; $
+        jrn r0 0xFF rev8(0x21) start    ; !
+by1:    set crc rev8(0x2A)<<24          ; the * is counted too: take it out here
+by:     load A fifo wait rev
+        edge A d 0 @bt
+        set l0 8
+b:      tick @bt
+        bit A:d
+        get A:d fold @bt/2
+        loop l0 b
+        push r0 tag=char rev
+        tick @bt
+        drv A d 1
+        tick keep @bt/2
+        jr r0 0xFF rev8(0x0D) start     ; no checksum
+        jrn r0 0xFF rev8(0x2A) by
+        sys fold0               ; bit 7 of a character is 0: turn the ring by four, the high digit comes first
+        sys fold0
+        sys fold0
+        sys fold0
+        set l1 2
+hx:     load A fifo wait rev
+        edge A d 0 @bt
+        set l0 8
+h:      tick @bt
+        bit A:d
+        get A:d @bt/2
+        loop l0 h
+        push r0 tag=char rev
+        tick @bt
+        drv A d 1
+        tick keep @bt/2
+; one hex digit into the ring, lowest bit first. "get B:d fold" adds a 1 (the line is high now), "sys fold0" a 0 (r0 bit 0 = bit 7 of the character)
+        jr r0 0x02 0x02 af      ; bit 6: A to F
+        jr r0 0x80 0 d0
+        get B:d fold
+        jmp d1
+d0:     sys fold0
+d1:     jr r0 0x40 0 d2
+        get B:d fold
+        jmp d3
+d2:     sys fold0
+d3:     jr r0 0x20 0 d4
+        get B:d fold
+        jmp d5
+d4:     sys fold0
+d5:     jr r0 0x10 0 d6
+        get B:d fold
+        jmp hn
+d6:     sys fold0
+        jmp hn
+af:     jr r0 0x80 0 a0         ; A = 1 .. F = 6: the digit is that plus 9
+        sys fold0
+        jmp a1
+a0:     get B:d fold
+a1:     jr r0 0xC0 0x00 a2
+        jr r0 0xC0 0xC0 a2
+        get B:d fold
+        jmp a3
+a2:     sys fold0
+a3:     jr r0 0x20 0x20 a4
+        jr r0 0xC0 0xC0 a4
+        sys fold0
+        jmp a5
+a4:     get B:d fold
+a5:     get B:d fold
+hn:     loop l1 hx
+        jif crcok good
+        push imm=0 tag=sum
+        jmp start
+good:   push imm=1 tag=sum
+        jmp start

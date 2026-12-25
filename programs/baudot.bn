@@ -1,0 +1,57 @@
+; Teletype with the 5-bit Baudot code (ITA2): 45.45 baud, one start bit, 5 bits (bit 0 first), 1.5 stop bits. The program follows the two shift codes.
+; 11111 = from now on letters, 11011 = from now on figures. Every character gets the tag of its alphabet, so the host needs only two tables of 32 entries.
+; Reported: 0xE0 + code (the three bits on top are samples of the stop bit). A line that is low for a whole character is a break.
+; https://en.wikipedia.org/wiki/Baudot_code and https://www.mintlify.com/kamalmostafa/minimodem/protocols/rtty (22 ms per bit, 1.5 stop bits)
+.name Baudot teletype
+.param BIT = 22000              ; microseconds: 22000 = 45.45 baud, 20000 = 50 baud, 13333 = 75 baud
+.pins d
+.idle1 d
+.pre CLK/1000000-1
+.time bt = BIT
+.time st = BIT * 3 / 2
+.tag letter 0
+.tag figure 1
+.tag shift 2                    ; 0 = letters, 1 = figures
+.tag break 3
+ltrs:   sys frame               ; ---- letters
+        load A fifo wait rev
+        edge A d 0 @st
+        set l0 5
+l:      tick @bt
+        bit A:d
+        get A:d @bt/2
+        loop l0 l
+        tick @bt
+        drv A d 1
+        get A:d @bt/2
+        get A:d
+        get A:d
+        jr r0 0xFF 0xDF tofig   ; 11011 and the stop bit
+        jr r0 0xFF 0xFF toltr
+        jr r0 1 0 brk
+        push r0 tag=letter rev
+        jmp ltrs
+toltr:  push imm=0 tag=shift
+        jmp ltrs
+tofig:  push imm=1 tag=shift
+figs:   sys frame               ; ---- figures
+        load A fifo wait rev
+        edge A d 0 @st
+        set l0 5
+f:      tick @bt
+        bit A:d
+        get A:d @bt/2
+        loop l0 f
+        tick @bt
+        drv A d 1
+        get A:d @bt/2
+        get A:d
+        get A:d
+        jr r0 0xFF 0xDF tofig
+        jr r0 0xFF 0xFF toltr
+        jr r0 1 0 brk
+        push r0 tag=figure rev
+        jmp figs
+brk:    push imm=0 tag=break
+        edge ANY d 1
+        jmp ltrs                ; a teletype starts with letters

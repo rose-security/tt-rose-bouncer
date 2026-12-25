@@ -1,0 +1,108 @@
+; Commodore serial bus (IEC): C64, VIC-20, 1541 disk drive. Three open-drain wires: attention, clock, data. Bits: least significant first, 1 = high.
+; Between bytes the talker holds the clock low and the listener holds data low. The talker lets go of the clock ("ready to send"),
+; the listener lets go of data ("ready for data"), and the talker pulls the clock low within 200 us. Then 8 bits, each valid while the clock is high.
+; If the talker waits longer than 200 us, the next byte is the last one (EOI). The listener answers with a low pulse on data.
+; After the 8th bit the listener pulls data low within 1 ms. While attention is low the bytes are commands: 0x20 + device = listen, 0x40 + device = talk, ...
+; After a talk command, when attention goes high, computer and device change places.
+; A is the computer, B a device. A's queue: (3, 0) = attention low, commands, (2, 0) = attention high, then data bytes, the last one as (1, byte).
+; B's queue: the bytes B sends as talker, the last one as (1, byte).
+; Source: https://www.pagetable.com/?p=1135 and https://sources.debian.org/src/vice/1.19-1etch1/doc/html/plain/serial.txt
+.name Commodore IEC
+.pins atn clk data
+.od atn clk data
+.idle1 atn clk data
+.pre CLK/1000000-1              ; the timer counts microseconds
+.tag command 0
+.tag data 1
+.tag tdata 2                    ; data from the device
+.tag eoi 3                      ; the byte after this record is the last one
+        load A fifo wait
+att0:   edge A atn 0 @100
+att:    sys frame
+        edge A clk 0 keep       ; attention is low: the computer is the talker
+        edge A data 1 keep
+        edge B data 1 keep
+        edge B data 0 @50       ; "a device is here"
+        set l1 2                ; 1 = a device has to talk after this
+cmd:    load A fifo wait rev
+        sys event
+        choice A clk 1 atn @100
+        jmp send
+        jlast l1 turn
+        jmp dat
+dat:    load A fifo wait rev
+        sys event
+        choice A clk 1 atn @100
+        jmp send
+        jmp dat
+        jmp att
+send:   edge B data 1 @10       ; ready for data
+        jnot roleA ap
+        jif sel0 ap
+        edge A clk 0 @40
+        jmp ab
+ap:     jnot x.clk a0
+        tick keep
+        jnot long@220 ap
+        edge B data 0           ; more than 200 us: the last byte
+        edge B data 1 @80
+        push imm=0 tag=eoi
+a0:     edge A clk 0 @30
+ab:     set l0 8
+a:      bit A:data @10
+        edge A clk 1 @70
+        get A:data
+        edge A clk 0 @70 loop l0 a
+        edge A data 1 keep @10
+        tick keep @20           ; (the middle turns this wire round now: do not look at it for a moment)
+        edge B data 1 keep
+        edge B data 0 @30       ; got it
+        jif x.atn adat
+        push r0 tag=command rev
+        jr r0 7 4 cmd           ; 0x20 to 0x3F (bits in reverse order here): listen
+        jrn r0 7 2 cmd
+        jr r0 0xFF 0xFA untalk
+        set l1 1                ; 0x40 to 0x5E: talk
+        jmp cmd
+untalk: set l1 2
+        jmp cmd
+adat:   push r0 tag=data rev
+        jmp dat
+turn:   drv A data 0 solo @20   ; change places: the computer holds data, the device takes the clock
+        edge A clk 1 @60
+        drv A data 0
+        tick keep @20
+        edge B clk 1 keep
+        edge B clk 0 @40
+        set l1 2
+bt:     load B fifo wait rev
+        sys event
+        edge B clk 1 @100
+        edge A data 1 @10
+        jnot roleB bp
+        jif sel0 bp
+        edge B clk 0 @40
+        jmp bb
+bp:     jnot x.clk b0
+        tick keep
+        jnot long@220 bp
+        edge A data 0
+        edge A data 1 @80
+        push imm=0 tag=eoi
+        set l1 1
+b0:     edge B clk 0 @30
+bb:     set l0 8
+b:      bit B:data @10
+        edge B clk 1 @70
+        get B:data
+        edge B clk 0 @70 loop l0 b
+        edge B data 1 keep @10
+        tick keep @20
+        edge A data 1 keep
+        edge A data 0 @30
+        push r1 tag=tdata rev
+        jlast l1 last
+        jmp bt
+last:   edge B clk 1 @60        ; everybody lets go. The computer goes on with attention
+        load A fifo wait
+        jmp att0

@@ -26,6 +26,7 @@ module bn_core (
     input  wire [9:0]  tx_head,
     output reg         tx_pop,
     input  wire        rx_full,
+    input  wire        drop,             // chain: the next core's queue was full, the last report is lost
     output reg         rx_push,
     output wire [13:0] rx_data,
     // synchronised pins
@@ -34,7 +35,7 @@ module bn_core (
     output reg  [3:0]  xd, xv, yd, yv,
     output wire [3:0]  od,
     // status
-    output wire [14:0] status        // {halted, ovf, alert, tmof, eop, lerr, lost, blocked, role} padded
+    output wire [14:0] status        // {halted, ovf, alert, tmof, eop, lerr, lost, blocked, role, late} padded
 );
   // ------------------------------------------------------------ state (section 2)
   reg  [1:0]  role;
@@ -51,7 +52,7 @@ module bn_core (
   reg  [31:0] CRC, POLY;
   reg  [15:0] LTAB;
   reg  [7:0]  LCFG;
-  reg  [11:0] PINS;
+  reg  [15:0] PINS;
   reg         lpb, lv, stf;
   reg  [2:0]  runl;
   reg  [3:0]  cb;
@@ -61,6 +62,8 @@ module bn_core (
   reg         fy;                    // endpoint works on side Y (after a takeover)
   reg  [1:0]  tp;
   reg         lost, lerr, eop, tmof, blocked, alert, ovf, halted;
+  reg  [3:0]  moved;                 // this pin changed since the last EDGE or CHOICE was done (section 4, guard)
+  reg         late;                  // an instruction marked "never late" started late (section 3)
   reg  [7:0]  dir;                   // 2 bits per logical pin
   reg  [7:0]  blank;
   reg  [3:0]  lxp, lyp;
@@ -70,7 +73,7 @@ module bn_core (
   wire [2:0] stuffn = LCFG[2:0];
   wire       stype = LCFG[3], toggle = LCFG[4], crcinv = LCFG[5], ipb = LCFG[6], ilv = LCFG[7];
 
-  assign status = {halted, ovf, alert, tmof, eop, lerr, lost, blocked, role, 5'b0};
+  assign status = {halted, ovf, alert, tmof, eop, lerr, lost, blocked, role, late, 4'b0};
 
   // ------------------------------------------------------------ logical pins
   wire [3:0] lx, ly;
@@ -85,22 +88,24 @@ module bn_core (
   // ------------------------------------------------------------ fetch (section 3)
   // fpc: address of the word at the SRAM output. qv: that word is wanted.
   reg  [7:0]  fpc;
-  reg         qv, irv, run_q;
+  reg         qv, irv, run_q, fresh;       // fresh: first cycle of the instruction in ir
   reg  [31:0] ir;
   wire        start  = run & ~run_q;       // first cycle after the RUN bit rises
   wire        active = run & run_q;
   wire        ex = irv & active & ~halted;
   wire        done, jump;
   wire [7:0]  jtgt;
-  wire        adv = active & ~halted & (~irv | done);
+  reg         brk;                         // a guarded pin moved unseen: start again (section 4)
+  wire        brk_act = brk & ~halted;
+  wire        adv = active & ~halted & (~irv | done | brk);
   assign men   = start | adv;
-  assign maddr = start ? 8'd0 : (irv & jump) ? jtgt : fpc + 8'd1;
+  assign maddr = (start | brk) ? 8'd0 : (irv & jump) ? jtgt : fpc + 8'd1;
 
   always @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      run_q <= 1'b0; fpc <= 8'd0; qv <= 1'b0; irv <= 1'b0; ir <= 32'd0;
+      run_q <= 1'b0; fpc <= 8'd0; qv <= 1'b0; irv <= 1'b0; ir <= 32'd0; fresh <= 1'b0;
     end else begin
-      run_q <= run;
+      run_q <= run; fresh <= adv;
       if (!run) begin
         qv <= 1'b0; irv <= 1'b0; fpc <= 8'd0;
       end else if (start) begin
@@ -108,11 +113,21 @@ module bn_core (
       end else if (adv) begin
         fpc <= maddr;
         qv  <= 1'b1;
-        irv <= qv & ~(irv & jump);
+        irv <= qv & ~(irv & jump) & ~brk;
         ir  <= mq;
       end
     end
   end
+`ifdef BN_COV
+  // Only for the language tests: which instructions were finished, and which of them jumped (by address in the program).
+  reg [255:0] cov_t /*verilator public_flat_rd*/, cov_n /*verilator public_flat_rd*/;
+  reg [7:0]   ipc;
+  always @(posedge clk) begin
+    if (adv) ipc <= fpc;
+    if (!rst_n) begin cov_t <= 256'd0; cov_n <= 256'd0; end
+    else if (ex & done) begin if (jump) cov_t[ipc] <= 1'b1; else cov_n[ipc] <= 1'b1; end
+  end
+`endif
 
   // ------------------------------------------------------------ decode
   wire [3:0] op = ir[31:28];
@@ -145,6 +160,9 @@ module bn_core (
   wire        tgo = (T >= ts);
   wire        tc_ge = (TC >= ts);
   wire        tmo_hit = (T >= TMO);
+  wire        strict = ((op_edge & me) | op_tick) & ir[17] | op_bit & ir[15] | op_get & ir[12] | op_drv & ir[20];
+  wire        late_now = strict & fresh & tgo & (T != ts);
+  wire        late_act = late & ~halted;       // one cycle later: let go of every pin and stop
 
   // ------------------------------------------------------------ line and CRC helpers
   wire due = (stuffn != 3'd0) & (runl >= stuffn);
@@ -298,17 +316,20 @@ module bn_core (
   wire jr_j  = op_jr & (jr_eq ^ ir[26]);
   wire cho_j = op_cho & cho_dn & (cho_j1 | cho_j2);
 
+  wire [3:0] grd  = PINS[15:12];
+  wire frm_wait = op_sys & ir[1] & (cfg_role != 2'd0) & grd[0] & (lx[0] ^ idle[0]);     // guard: no new frame before the select wire rests (section 4)
+
   assign jump = tmo_act | loop_j | jmp_j | jr_j | cho_j;
   assign jtgt = tmo_act ? 8'd0 : cho_j ? fpc + (cho_j2 ? 8'd2 : 8'd1) : ir[16:9];
   assign done = tmo_act |
                 (op_edge ? edge_dn : op_tick ? tick_dn :
                  (op_bit | op_get | op_drv) ? tgo :
-                 op_cho ? cho_dn : op_load ? ~load_stall : 1'b1);
+                 op_cho ? cho_dn : op_load ? ~load_stall : ~frm_wait);
 
   // ------------------------------------------------------------ events
   wire cap = (op_edge & edge_dn) | (op_tick & tick_dn) | (op_cho & cho_dn);
   wire evt = ((op_edge & edge_dn | op_tick & tick_dn) & ~f_keep) | (op_cho & cho_dn) | tmo_act |
-             (op_sys & ir[14]) | tr_ev | ry_1;
+             (op_sys & ir[14]) | tr_ev | ry_1 | brk_act;
 
   // ------------------------------------------------------------ pin drivers
   reg [3:0] nxd, nxv, nyd, nyv;
@@ -401,11 +422,22 @@ module bn_core (
     end
   end
 
-  wire rel_all = tmo_act | (op_sys & (ir[10] | ir[15]));
+  wire rel_all = tmo_act | late_act | brk_act | (op_sys & (ir[10] | ir[15]));
   wire lost_now = op_get & tgo & g_arb_lost & ~is_mid;
   wire viol_now = op_push & viol;
   wire rel_x = lost_now | (viol_now & (meA | meB));
-  wire nblocked = blocked | (viol_now & is_mid);     // also in the cycle where frame clears it
+  // guarded pins (section 4). Pin 0 is the select wire, the others are clocks. Everybody but the controller (A) demands: nobody moves them while the
+  // program looks elsewhere, and a frame starts with the clocks at rest. If not: the middle lets go of the wires at once, and the program starts again.
+  wire       watch = ~meA & active & ~halted;                                       // (grd and frm_wait: above, at `jumps`)
+  wire [3:0] xchg  = lx ^ lxp;
+  wire [3:0] xoff  = lx ^ idle;           // not at the resting level
+  wire       sel_was = lxp[0] ^ idle[0];
+  wire [3:0] look  = (((op_edge | op_cho) & (f_o != 2'd1)) ? 4'd1 << f_p : 4'd0) | ((op_cho & (f_o != 2'd1) & ~c_o0) ? 4'd1 << f_q : 4'd0) |
+                     {4{op_sys & ir[1] & grd[0]}};
+  wire [3:0] care  = {{3{~grd[0] | xoff[0] | sel_was}}, 1'b1};                       // while the select wire rests, the clocks may do what they want
+  wire grd_hit = watch & ((|(grd & xchg & ~look & care)) | (grd[0] & xoff[0] & ~sel_was & (|(grd[3:1] & xoff[3:1]))) |
+                          ((|grd) & is_mid & op_get & tgo & f_ae & (dir[{f_ap, 1'b0} +: 2] == 2'd1) & (moved[f_ap] | xchg[f_ap])));   // a bit that moved since the clock edge
+  wire nblocked = blocked | (viol_now & is_mid) | (grd_hit & is_mid) | (frm_wait & (cfg_role == 2'd3));   // also in the cycle where frame clears it
   wire take_now = viol_now & is_mid & PINS[4];
   wire hold_off = (cfg_role == 2'd3) & nblocked & ~fy & ~take_now;
 
@@ -488,9 +520,9 @@ module bn_core (
       role <= 2'd0; T <= 16'd0; TC <= 16'd0; pcnt <= 8'd0; r0 <= 16'd0; r1 <= 16'd0; O <= 8'd0; osel <= 2'd0;
       rep <= 1'b0; ro <= 1'b0; mod <= 2'd0; L0 <= 8'd0; L1 <= 8'd0;
       K0 <= 16'd0; K1 <= 16'd0; K2 <= 16'd0; K3 <= 16'd0; TMO <= 16'hFFFF; PRE <= 8'd0;
-      CRC <= 32'd0; POLY <= 32'd0; LTAB <= 16'd0; LCFG <= 8'd0; PINS <= 12'd0;
+      CRC <= 32'd0; POLY <= 32'd0; LTAB <= 16'd0; LCFG <= 8'd0; PINS <= 16'd0;
       lpb <= 1'b0; lv <= 1'b0; stf <= 1'b0; runl <= 3'd0; cb <= 4'd0; trk <= 1'b0; tp <= 2'd0; fy <= 1'b0; bo <= 1'b0; ph <= 2'd0;
-      lost <= 1'b0; lerr <= 1'b0; eop <= 1'b0; tmof <= 1'b0; blocked <= 1'b0; alert <= 1'b0; ovf <= 1'b0; halted <= 1'b0;
+      lost <= 1'b0; lerr <= 1'b0; eop <= 1'b0; tmof <= 1'b0; blocked <= 1'b0; alert <= 1'b0; ovf <= 1'b0; halted <= 1'b0; late <= 1'b0; brk <= 1'b0; moved <= 4'd0;
       dir <= 8'd0; blank <= 8'd0; lxp <= 4'd0; lyp <= 4'd0;
       xd <= 4'd0; xv <= 4'd0; yd <= 4'd0; yv <= 4'd0;
     end else if (!run) begin              // stopped: pins released, the rest is held
@@ -500,9 +532,9 @@ module bn_core (
       role <= cfg_role; T <= 16'd0; TC <= 16'd0; pcnt <= 8'd0; r0 <= 16'd0; r1 <= 16'd0; O <= 8'd0; osel <= 2'd0;
       rep <= 1'b0; ro <= 1'b0; mod <= 2'd0; L0 <= 8'd0; L1 <= 8'd0;
       K0 <= 16'd0; K1 <= 16'd0; K2 <= 16'd0; K3 <= 16'd0; TMO <= 16'hFFFF; PRE <= 8'd0;
-      CRC <= 32'd0; POLY <= 32'd0; LTAB <= 16'd0; LCFG <= 8'd0; PINS <= 12'd0;
+      CRC <= 32'd0; POLY <= 32'd0; LTAB <= 16'd0; LCFG <= 8'd0; PINS <= 16'd0;
       lpb <= 1'b0; lv <= 1'b0; stf <= 1'b0; runl <= 3'd0; cb <= 4'd0; trk <= 1'b0; tp <= 2'd0; fy <= 1'b0; bo <= 1'b0; ph <= 2'd0;
-      lost <= 1'b0; lerr <= 1'b0; eop <= 1'b0; tmof <= 1'b0; blocked <= 1'b0; halted <= 1'b0;
+      lost <= 1'b0; lerr <= 1'b0; eop <= 1'b0; tmof <= 1'b0; blocked <= 1'b0; halted <= 1'b0; late <= 1'b0; brk <= 1'b0; moved <= 4'd0;
       alert <= 1'b0; ovf <= 1'b0;
       dir <= 8'd0; blank <= 8'd0; lxp <= lx; lyp <= ly;
       xd <= 4'd0; xv <= idle; yd <= 4'd0; yv <= idle;
@@ -577,7 +609,7 @@ module bn_core (
         if (is_mid) blocked <= 1'b1;
         if (take_now) begin role <= 2'd0; fy <= 1'b1; end
       end
-      if (op_push & ~ir[19] & tagen[f_tag] & rx_full) ovf <= 1'b1;
+      if (op_push & ~ir[19] & tagen[f_tag] & rx_full | drop) ovf <= 1'b1;
 
       // SET
       if (op_set) begin
@@ -596,7 +628,7 @@ module bn_core (
           4'd11: POLY[15:0] <= ir[15:0];
           4'd12: LTAB <= ir[15:0];
           4'd13: LCFG <= ir[7:0];
-          4'd14: PINS <= {ir[11:8], 3'd0, ir[4:0]};
+          4'd14: PINS <= {ir[15:8], 3'd0, ir[4:0]};
           default: ;
         endcase
       end
@@ -604,7 +636,7 @@ module bn_core (
       // SYS
       if (op_sys) begin
         if (ir[1]) begin
-          role <= cfg_role; fy <= 1'b0; bo <= 1'b0; blocked <= 1'b0; lost <= 1'b0; lerr <= 1'b0; eop <= 1'b0; tmof <= 1'b0;
+          role <= cfg_role; fy <= 1'b0; bo <= 1'b0; blocked <= frm_wait & (cfg_role == 2'd3); lost <= 1'b0; lerr <= 1'b0; eop <= 1'b0; tmof <= 1'b0;
           stf <= 1'b0; rep <= 1'b0; mod <= 2'd0;
         end
         if (ir[0]) halted <= 1'b1;
@@ -621,11 +653,16 @@ module bn_core (
         if (ir[16]) CRC <= {CRC[30:0], 1'b0} ^ (crc_fb ? POLY : 32'd0);
         if (ir[15]) begin role <= 2'd2; fy <= 1'b0; end
       end
-      if (tmo_act) tmof <= 1'b1;
+      if (tmo_act | brk_act) tmof <= 1'b1;
+      brk <= grd_hit;
+      if (grd_hit & is_mid) begin blocked <= 1'b1; alert <= 1'b1; end
+      moved <= xchg | (((op_edge & edge_dn) | (op_cho & cho_dn)) ? 4'd0 : moved);
+      if (late_now) late <= 1'b1;
+      if (late_act) begin halted <= 1'b1; alert <= 1'b1; end
 
       // relay
       if (op_bit & tgo & is_mid) bo <= ~f_ae;
-      if (tmo_act | ry_2) ph <= 2'd0;
+      if (tmo_act | ry_2 | brk_act) ph <= 2'd0;
       else if (ry_0) begin ph <= 2'd1; if (op_cho) osel <= c_o0 ? 2'd0 : c_o1 ? 2'd2 : 2'd3; end
       else if (ry_1) ph <= 2'd2;
     end

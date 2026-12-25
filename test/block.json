@@ -1,0 +1,2778 @@
+{
+"ir-kaseikyo": [
+[
+[
+"data",
+2
+],
+"not complete",
+1
+],
+[
+[
+"data",
+185
+],
+"passed",
+1
+]
+],
+"ir-sharp": [
+[
+[
+"low",
+195
+],
+"rest cut",
+1
+],
+[
+[
+"high",
+68
+],
+"not complete",
+9
+]
+],
+"t55xx": [
+[
+[
+"data",
+43
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+0
+],
+"rest cut",
+1
+]
+],
+"somfy": [
+[
+[
+"data",
+225
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+187
+],
+"passed",
+1
+]
+],
+"pt2262": [
+[
+[
+"digits",
+52
+],
+"rest cut",
+1
+],
+[
+[
+"digits",
+67
+],
+"rest cut",
+1
+]
+],
+"ir-jvc": [
+[
+[
+"lead",
+1
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+53
+],
+"not complete",
+1
+]
+],
+"cec": [
+[
+[
+"ack",
+0
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+130
+],
+"rest cut",
+1
+]
+],
+"ir-samsung": [
+[
+[
+"data",
+253
+],
+"passed",
+1
+],
+[
+[
+"data",
+2
+],
+"not complete",
+1
+]
+],
+"ir-nec": [
+[
+[
+"data",
+251
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+247
+],
+"passed",
+1
+]
+],
+"ir-rca": [
+[
+[
+"data",
+101
+],
+"passed",
+1
+],
+[
+[
+"data",
+160
+],
+"not complete",
+1
+]
+],
+"nexa": [
+[
+[
+"data",
+106
+],
+"rest cut",
+2
+],
+[
+[
+"data",
+177
+],
+"not complete",
+2
+]
+],
+"ev1527": [
+[
+[
+"data",
+165
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+60
+],
+"rest cut",
+1
+]
+],
+"nmea": [
+[
+[
+"char",
+55
+],
+"not complete",
+1
+],
+[
+[
+"char",
+53
+],
+"not complete",
+1
+]
+],
+"qi": [
+[
+[
+"end",
+0
+],
+"passed",
+1
+],
+[
+[
+"data",
+166
+],
+"rest cut",
+1
+]
+],
+"ir-rc6": [
+[
+[
+"mode",
+0
+],
+"rest cut",
+1
+],
+[
+[
+"cmd",
+92
+],
+"passed",
+1
+]
+],
+"dcf77": [
+[
+[
+"data",
+151
+],
+"rest cut",
+9
+],
+[
+[
+"data",
+145
+],
+"rest cut",
+9
+]
+],
+"em4305": [
+[
+[
+"data",
+254
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+95
+],
+"rest cut",
+1
+]
+],
+"dali": [
+[
+[
+"addr",
+254
+],
+"rest cut",
+1
+],
+[
+[
+"answer",
+197
+],
+"passed",
+1
+]
+],
+"ir-lego": [
+[
+[
+"data",
+21
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+125
+],
+"passed",
+1
+]
+],
+"morse": [
+[
+[
+"word",
+0
+],
+"passed",
+1
+],
+[
+[
+"letter",
+32
+],
+"passed",
+1
+]
+],
+"mdb": [
+[
+[
+"data",
+0
+],
+"not complete",
+9
+],
+[
+[
+"data",
+7
+],
+"not complete",
+9
+]
+],
+"iso9141": [
+[
+[
+"resp",
+248
+],
+"passed",
+9
+],
+[
+[
+"end",
+0
+],
+"rest cut",
+9
+]
+],
+"ppm": [
+[
+[
+"hi",
+4
+],
+"passed",
+1
+],
+[
+[
+"hi",
+5
+],
+"passed",
+1
+]
+],
+"modbus-ascii": [
+[
+[
+"resp",
+51
+],
+"rest cut",
+1
+],
+[
+[
+"req",
+58
+],
+"not complete",
+1
+]
+],
+"ir-sirc": [
+[
+[
+"command",
+42
+],
+"rest cut",
+1
+]
+],
+"magstripe": [
+[
+[
+"digit",
+16
+],
+"rest cut",
+1
+],
+[
+[
+"digit",
+128
+],
+"rest cut",
+1
+]
+],
+"ax25": [
+[
+[
+"data",
+94
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+126
+],
+"rest cut",
+1
+]
+],
+"dsi": [
+[
+[
+"level",
+165
+],
+"not complete",
+1
+]
+],
+"adb": [
+[
+[
+"talk",
+122
+],
+"rest cut",
+9
+],
+[
+[
+"silence",
+0
+],
+"rest cut",
+2
+]
+],
+"pocsag": [
+[
+[
+"data",
+36
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+45
+],
+"rest cut",
+1
+]
+],
+"opentherm": [
+[
+[
+"s",
+0
+],
+"rest cut",
+1
+],
+[
+[
+"s",
+80
+],
+"rest cut",
+1
+]
+],
+"ir-rc5": [
+[
+[
+"hi",
+149
+],
+"rest cut",
+1
+]
+],
+"kwp2000": [
+[
+[
+"resp",
+17
+],
+"passed",
+9
+],
+[
+[
+"req",
+1
+],
+"not complete",
+9
+]
+],
+"dcc": [
+[
+[
+"data",
+60
+],
+"passed",
+1
+],
+[
+[
+"end",
+0
+],
+"passed",
+1
+]
+],
+"motorola": [
+[
+[
+"data",
+243
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+0
+],
+"rest cut",
+2
+]
+],
+"sdi12": [
+[
+[
+"resp",
+46
+],
+"rest cut",
+9
+],
+[
+[
+"resp",
+48
+],
+"rest cut",
+9
+]
+],
+"em4100": [
+[
+[
+"nibble",
+9
+],
+"rest cut",
+1
+],
+[
+[
+"nibble",
+6
+],
+"rest cut",
+1
+]
+],
+"irig-b": [
+[
+[
+"data",
+169
+],
+"rest cut",
+1
+],
+[
+[
+"extra",
+1
+],
+"rest cut",
+1
+]
+],
+"iec": [
+[
+[
+"command",
+240
+],
+"rest cut",
+9
+],
+[
+[
+"tdata",
+13
+],
+"passed",
+1
+]
+],
+"baudot": [
+[
+[
+"figure",
+247
+],
+"passed",
+1
+],
+[
+[
+"letter",
+245
+],
+"passed",
+1
+]
+],
+"fdx-b": [
+[
+[
+"data",
+20
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+60
+],
+"passed",
+1
+]
+],
+"j1708": [
+[
+[
+"data",
+208
+],
+"passed",
+1
+],
+[
+[
+"data",
+61
+],
+"not complete",
+1
+]
+],
+"modbus": [
+[
+[
+"req",
+3
+],
+"rest cut",
+1
+],
+[
+[
+"resp",
+65
+],
+"rest cut",
+1
+]
+],
+"ibus": [
+[
+[
+"ok",
+1
+],
+"passed",
+1
+],
+[
+[
+"data",
+5
+],
+"not complete",
+2
+]
+],
+"uart-7o1": [
+[
+[
+"data",
+194
+],
+"passed",
+1
+],
+[
+[
+"data",
+110
+],
+"not complete",
+1
+]
+],
+"servo": [
+[
+[
+"hi",
+5
+],
+"passed",
+1
+],
+[
+[
+"hi",
+3
+],
+"passed",
+1
+]
+],
+"hcsr04": [
+[
+[
+"hi",
+7
+],
+"passed",
+1
+],
+[
+[
+"hi",
+9
+],
+"passed",
+1
+]
+],
+"track2": [
+[
+[
+"char",
+80
+],
+"rest cut",
+2
+],
+[
+[
+"char",
+176
+],
+"rest cut",
+2
+]
+],
+"hdq": [
+[
+[
+"cmd",
+8
+],
+"rest cut",
+9
+],
+[
+[
+"rdata",
+53
+],
+"passed",
+1
+]
+],
+"sda2506": [
+[
+[
+"value",
+166
+],
+"passed",
+1
+],
+[
+[
+"data",
+166
+],
+"passed",
+1
+]
+],
+"lin": [
+[
+[
+"data",
+52
+],
+"rest cut",
+1
+],
+[
+[
+"break",
+0
+],
+"rest cut",
+1
+]
+],
+"wiegand26": [
+[
+[
+"data",
+43
+],
+"rest cut",
+9
+],
+[
+[
+"data",
+137
+],
+"rest cut",
+9
+]
+],
+"dsmr-p1": [
+[
+[
+"char",
+49
+],
+"not complete",
+2
+],
+[
+[
+"char",
+46
+],
+"not complete",
+2
+]
+],
+"sport": [
+[
+[
+"poll",
+34
+],
+"not complete",
+1
+],
+[
+[
+"data",
+126
+],
+"rest cut",
+9
+]
+],
+"zacwire": [
+[
+[
+"data",
+3
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+91
+],
+"passed",
+1
+]
+],
+"ps2": [
+[
+[
+"key",
+240
+],
+"passed",
+9
+],
+[
+[
+"key",
+28
+],
+"rest cut",
+9
+]
+],
+"ps2-command": [
+[
+[
+"command",
+244
+],
+"rest cut",
+9
+],
+[
+[
+"command",
+237
+],
+"rest cut",
+9
+]
+],
+"dht22": [
+[
+[
+"data",
+140
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+2
+],
+"rest cut",
+1
+]
+],
+"j1850": [
+[
+[
+"data",
+255
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+0
+],
+"rest cut",
+1
+]
+],
+"knx": [
+[
+[
+"data",
+17
+],
+"passed",
+1
+],
+[
+[
+"data",
+1
+],
+"passed",
+1
+]
+],
+"iso7816": [
+[
+[
+"data",
+0
+],
+"not complete",
+1
+],
+[
+[
+"data",
+59
+],
+"not complete",
+1
+]
+],
+"j1850-pwm": [
+[
+[
+"data",
+97
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+106
+],
+"rest cut",
+1
+]
+],
+"irda": [
+[
+[
+"data",
+255
+],
+"passed",
+1
+],
+[
+[
+"data",
+0
+],
+"passed",
+1
+]
+],
+"onewire": [
+[
+[
+"byte",
+190
+],
+"rest cut",
+9
+],
+[
+[
+"byte",
+145
+],
+"rest cut",
+9
+]
+],
+"sent-spc": [
+[
+[
+"nibble",
+14
+],
+"passed",
+1
+],
+[
+[
+"trigger",
+3
+],
+"passed",
+1
+]
+],
+"midi": [
+[
+[
+"data",
+100
+],
+"not complete",
+1
+],
+[
+[
+"data",
+60
+],
+"not complete",
+1
+]
+],
+"iso15693": [
+[
+[
+"data",
+10
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+38
+],
+"rest cut",
+2
+]
+],
+"lonworks": [
+[
+[
+"data",
+49
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+4
+],
+"rest cut",
+1
+]
+],
+"localtalk": [
+[
+[
+"adata",
+126
+],
+"rest cut",
+1
+],
+[
+[
+"bdata",
+105
+],
+"passed",
+1
+]
+],
+"xt-keyboard": [
+[
+[
+"key",
+30
+],
+"passed",
+1
+],
+[
+[
+"key",
+158
+],
+"passed",
+1
+]
+],
+"xt-keyboard-9": [
+[
+[
+"key",
+30
+],
+"passed",
+1
+],
+[
+[
+"key",
+158
+],
+"passed",
+1
+]
+],
+"gameboy": [
+[
+[
+"slave",
+122
+],
+"passed",
+1
+],
+[
+[
+"master",
+1
+],
+"passed",
+1
+]
+],
+"iso7816-error": [
+[
+[
+"nack",
+0
+],
+"passed",
+1
+],
+[
+[
+"data",
+59
+],
+"not complete",
+1
+]
+],
+"usb-pd": [
+[
+[
+"data",
+101
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+25
+],
+"rest cut",
+1
+]
+],
+"s88": [
+[
+[
+"start",
+0
+],
+"rest cut",
+2
+],
+[
+[
+"contacts",
+32
+],
+"passed",
+1
+]
+],
+"slip": [
+[
+[
+"data",
+69
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+255
+],
+"rest cut",
+2
+]
+],
+"ws2801": [
+[
+[
+"data",
+85
+],
+"rest cut",
+1
+],
+[
+[
+"show",
+0
+],
+"passed",
+1
+]
+],
+"sbus": [
+[
+[
+"data",
+101
+],
+"not complete",
+1
+],
+[
+[
+"data",
+117
+],
+"not complete",
+1
+]
+],
+"sccb": [
+[
+[
+"device",
+67
+],
+"rest cut",
+2
+],
+[
+[
+"end",
+0
+],
+"passed",
+1
+]
+],
+"sccb-no-ack": [
+[
+[
+"device",
+66
+],
+"rest cut",
+1
+],
+[
+[
+"device",
+67
+],
+"rest cut",
+2
+]
+],
+"uart-8e1": [
+[
+[
+"data",
+101
+],
+"not complete",
+1
+],
+[
+[
+"data",
+255
+],
+"passed",
+1
+]
+],
+"sent": [
+[
+[
+"sync",
+0
+],
+"rest cut",
+9
+]
+],
+"uart-8n1": [
+[
+[
+"data",
+0
+],
+"not complete",
+1
+],
+[
+[
+"data",
+114
+],
+"not complete",
+1
+]
+],
+"arinc429": [
+[
+[
+"data",
+52
+],
+"rest cut",
+9
+],
+[
+[
+"data",
+18
+],
+"rest cut",
+1
+]
+],
+"autobaud": [
+[
+[
+"data",
+110
+],
+"passed",
+1
+],
+[
+[
+"data",
+99
+],
+"passed",
+1
+]
+],
+"i2c-10bit": [
+[
+[
+"data",
+17
+],
+"not complete",
+1
+],
+[
+[
+"data",
+34
+],
+"not complete",
+1
+]
+],
+"iso14443a": [
+[
+[
+"data",
+38
+],
+"passed",
+1
+],
+[
+[
+"short",
+0
+],
+"passed",
+1
+]
+],
+"can-fd": [
+[
+[
+"flags",
+101
+],
+"rest cut",
+9
+],
+[
+[
+"data",
+18
+],
+"rest cut",
+9
+]
+],
+"crsf": [
+[
+[
+"len",
+2
+],
+"not complete",
+2
+],
+[
+[
+"data",
+126
+],
+"not complete",
+2
+]
+],
+"psi5": [
+[
+[
+"low",
+0
+],
+"passed",
+1
+],
+[
+[
+"high",
+0
+],
+"rest cut",
+1
+]
+],
+"swim": [
+[
+[
+"read",
+26
+],
+"rest cut",
+9
+],
+[
+[
+"data",
+2
+],
+"rest cut",
+9
+]
+],
+"profibus": [
+[
+[
+"req",
+104
+],
+"not complete",
+9
+],
+[
+[
+"resp",
+8
+],
+"rest cut",
+9
+]
+],
+"i2c-back-to-back": [
+[
+[
+"reg",
+18
+],
+"not complete",
+1
+],
+[
+[
+"end",
+0
+],
+"passed",
+1
+]
+],
+"dmx512": [
+[
+[
+"data",
+17
+],
+"passed",
+1
+],
+[
+[
+"break",
+0
+],
+"rest cut",
+1
+]
+],
+"can": [
+[
+[
+"id",
+145
+],
+"rest cut",
+1
+],
+[
+[
+"ext",
+158
+],
+"rest cut",
+1
+]
+],
+"as-interface": [
+[
+[
+"answer",
+9
+],
+"passed",
+1
+],
+[
+[
+"info",
+0
+],
+"rest cut",
+1
+]
+],
+"i2c": [
+[
+[
+"addr",
+161
+],
+"not complete",
+1
+],
+[
+[
+"reg",
+16
+],
+"not complete",
+1
+]
+],
+"pmbus": [
+[
+[
+"rdata",
+2
+],
+"rest cut",
+1
+],
+[
+[
+"addr",
+161
+],
+"not complete",
+1
+]
+],
+"eeprom-24xx": [
+[
+[
+"rdata",
+170
+],
+"rest cut",
+2
+],
+[
+[
+"busy",
+0
+],
+"rest cut",
+1
+]
+],
+"playstation": [
+[
+[
+"dat",
+65
+],
+"passed",
+1
+],
+[
+[
+"dat",
+255
+],
+"passed",
+1
+]
+],
+"can-fd-1M": [
+[
+[
+"data",
+255
+],
+"passed",
+9
+],
+[
+[
+"len",
+10
+],
+"rest cut",
+9
+]
+],
+"usb-ls": [
+[
+[
+"end",
+0
+],
+"passed",
+9
+],
+[
+[
+"bdata",
+8
+],
+"passed",
+9
+]
+],
+"snes": [
+[
+[
+"data",
+255
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+127
+],
+"passed",
+1
+]
+],
+"ws2812": [
+[
+[
+"data",
+255
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+0
+],
+"rest cut",
+1
+]
+],
+"pcm-short": [
+[
+[
+"in",
+1
+],
+"rest cut",
+1
+],
+[
+[
+"out",
+1
+],
+"passed",
+1
+]
+],
+"avr-isp": [
+[
+[
+"cmd",
+172
+],
+"rest cut",
+9
+],
+[
+[
+"cmd",
+2
+],
+"passed",
+9
+]
+],
+"sht1x": [
+[
+[
+"ready",
+0
+],
+"rest cut",
+9
+],
+[
+[
+"cmd",
+6
+],
+"rest cut",
+1
+]
+],
+"flexray-2M5": [
+[
+[
+"data",
+254
+],
+"rest cut",
+9
+],
+[
+[
+"crc",
+153
+],
+"rest cut",
+9
+]
+],
+"dshot-bidir": [
+[
+[
+"cmd2",
+201
+],
+"passed",
+1
+],
+[
+[
+"answer",
+107
+],
+"passed",
+1
+]
+],
+"parallel": [
+[
+[
+"item",
+1
+],
+"passed",
+1
+],
+[
+[
+"item",
+4
+],
+"passed",
+1
+]
+],
+"tm1637": [
+[
+[
+"data",
+64
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+63
+],
+"rest cut",
+1
+]
+],
+"joybus": [
+[
+[
+"rdata",
+128
+],
+"rest cut",
+9
+],
+[
+[
+"rdata",
+16
+],
+"rest cut",
+9
+]
+],
+"sdcard": [
+[
+[
+"resp",
+17
+],
+"rest cut",
+2
+],
+[
+[
+"arg",
+0
+],
+"rest cut",
+9
+]
+],
+"jtag": [
+[
+[
+"in",
+74
+],
+"rest cut",
+9
+],
+[
+[
+"in",
+170
+],
+"rest cut",
+9
+]
+],
+"mil1553": [
+[
+[
+"bdatal",
+255
+],
+"passed",
+9
+],
+[
+[
+"statush",
+40
+],
+"passed",
+9
+]
+],
+"flexray": [
+[
+[
+"end",
+0
+],
+"passed",
+9
+],
+[
+[
+"data",
+255
+],
+"rest cut",
+9
+]
+],
+"usb-fs-stuff": [
+[
+[
+"adata",
+252
+],
+"rest cut",
+1
+],
+[
+[
+"adata",
+105
+],
+"passed",
+1
+]
+],
+"dshot600": [
+[
+[
+"data",
+130
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+198
+],
+"passed",
+1
+]
+],
+"swd": [
+[
+[
+"ack",
+4
+],
+"rest cut",
+9
+],
+[
+[
+"rdata",
+20
+],
+"passed",
+9
+]
+],
+"mdio": [
+[
+[
+"wdata",
+190
+],
+"rest cut",
+9
+],
+[
+[
+"head",
+82
+],
+"rest cut",
+9
+]
+],
+"ds1302": [
+[
+[
+"cmd",
+192
+],
+"rest cut",
+1
+],
+[
+[
+"rdata",
+52
+],
+"rest cut",
+1
+]
+],
+"c2": [
+[
+[
+"address",
+2
+],
+"rest cut",
+9
+],
+[
+[
+"rdata",
+40
+],
+"rest cut",
+2
+]
+],
+"avr-pdi": [
+[
+[
+"host",
+128
+],
+"passed",
+1
+],
+[
+[
+"host",
+194
+],
+"passed",
+1
+]
+],
+"endat": [
+[
+[
+"pos",
+69
+],
+"rest cut",
+1
+],
+[
+[
+"rest",
+128
+],
+"passed",
+1
+]
+],
+"biss-c": [
+[
+[
+"cds",
+0
+],
+"rest cut",
+1
+],
+[
+[
+"cdm",
+0
+],
+"passed",
+1
+]
+],
+"tdm": [
+[
+[
+"in",
+144
+],
+"rest cut",
+9
+],
+[
+[
+"in",
+165
+],
+"rest cut",
+9
+]
+],
+"spdif": [
+[
+[
+"data",
+220
+],
+"rest cut",
+9
+],
+[
+[
+"data",
+186
+],
+"rest cut",
+9
+]
+],
+"max7219": [
+[
+[
+"addr",
+1
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+0
+],
+"rest cut",
+1
+]
+],
+"pic-icsp": [
+[
+[
+"cmd",
+32
+],
+"passed",
+1
+],
+[
+[
+"cmd",
+8
+],
+"rest cut",
+2
+]
+],
+"uart-3M": [
+[
+[
+"data",
+117
+],
+"passed",
+1
+],
+[
+[
+"data",
+255
+],
+"passed",
+1
+]
+],
+"hx711": [
+[
+[
+"data",
+52
+],
+"passed",
+9
+],
+[
+[
+"data",
+128
+],
+"rest cut",
+9
+]
+],
+"hdlc": [
+[
+[
+"data",
+3
+],
+"rest cut",
+9
+],
+[
+[
+"data",
+126
+],
+"rest cut",
+9
+]
+],
+"apa102": [
+[
+[
+"bright",
+225
+],
+"passed",
+9
+],
+[
+[
+"colour",
+32
+],
+"rest cut",
+9
+]
+],
+"usb-fs": [
+[
+[
+"bdata",
+252
+],
+"passed",
+9
+],
+[
+[
+"bdata",
+90
+],
+"passed",
+9
+]
+],
+"microwire": [
+[
+[
+"head",
+133
+],
+"rest cut",
+1
+],
+[
+[
+"rdata",
+18
+],
+"rest cut",
+1
+]
+],
+"ssi": [
+[
+[
+"data",
+1
+],
+"rest cut",
+1
+],
+[
+[
+"rest",
+22
+],
+"passed",
+1
+]
+],
+"spiflash-dual-continuous": [
+[
+[
+"data",
+52
+],
+"rest cut",
+9
+],
+[
+[
+"addr",
+126
+],
+"rest cut",
+9
+]
+],
+"avr-pdi-break": [
+[
+[
+"host",
+224
+],
+"passed",
+1
+],
+[
+[
+"host",
+0
+],
+"passed",
+1
+]
+],
+"left-justified": [
+[
+[
+"right",
+1
+],
+"rest cut",
+9
+],
+[
+[
+"right",
+127
+],
+"rest cut",
+9
+]
+],
+"aes3": [
+[
+[
+"right",
+165
+],
+"error",
+9
+],
+[
+[
+"stat",
+0
+],
+"error",
+9
+]
+],
+"i2s": [
+[
+[
+"right",
+127
+],
+"rest cut",
+9
+],
+[
+[
+"left",
+18
+],
+"rest cut",
+9
+]
+],
+"spi-3wire": [
+[
+[
+"end",
+0
+],
+"passed",
+1
+],
+[
+[
+"rdata",
+18
+],
+"rest cut",
+1
+]
+],
+"tlc5620": [
+[
+[
+"head",
+1
+],
+"rest cut",
+1
+],
+[
+[
+"head",
+6
+],
+"rest cut",
+2
+]
+],
+"shift595": [
+[
+[
+"out",
+255
+],
+"passed",
+1
+],
+[
+[
+"latch",
+0
+],
+"rest cut",
+2
+]
+],
+"spacewire": [
+[
+[
+"ctl",
+6
+],
+"rest cut",
+9
+],
+[
+[
+"ctl",
+5
+],
+"passed",
+9
+]
+],
+"spi-mode0": [
+[
+[
+"mosi",
+222
+],
+"passed",
+1
+],
+[
+[
+"mosi",
+173
+],
+"passed",
+1
+]
+],
+"spi-mode1": [
+[
+[
+"miso",
+197
+],
+"rest cut",
+1
+],
+[
+[
+"mosi",
+1
+],
+"passed",
+1
+]
+],
+"spi-mode3": [
+[
+[
+"mosi",
+222
+],
+"passed",
+1
+],
+[
+[
+"miso",
+51
+],
+"rest cut",
+1
+]
+],
+"quadrature": [
+[
+[
+"up",
+0
+],
+"rest cut",
+1
+],
+[
+[
+"down",
+0
+],
+"rest cut",
+1
+]
+],
+"spi-mode2": [
+[
+[
+"mosi",
+173
+],
+"passed",
+1
+],
+[
+[
+"miso",
+197
+],
+"rest cut",
+1
+]
+],
+"spi-lsb": [
+[
+[
+"miso",
+17
+],
+"rest cut",
+1
+],
+[
+[
+"miso",
+34
+],
+"rest cut",
+1
+]
+],
+"spiflash-dual": [
+[
+[
+"data",
+1
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+222
+],
+"rest cut",
+1
+]
+],
+"lcd-9bit": [
+[
+[
+"command",
+44
+],
+"rest cut",
+1
+],
+[
+[
+"data",
+18
+],
+"rest cut",
+1
+]
+],
+"pdm": [
+[
+[
+"lr",
+85
+],
+"rest cut",
+9
+],
+[
+[
+"lr",
+240
+],
+"rest cut",
+9
+]
+],
+"spy-bi-wire": [
+[
+[
+"in",
+5
+],
+"passed",
+9
+],
+[
+[
+"in",
+90
+],
+"rest cut",
+9
+]
+],
+"spdif-48k": [
+[
+[
+"data",
+186
+],
+"passed",
+9
+],
+[
+[
+"data",
+254
+],
+"passed",
+9
+]
+]
+}

@@ -1,0 +1,45 @@
+; ZACwire of the TSic temperature sensors (TSic 206, 306, ...): the start bit tells the receiver when to look. Idle high.
+; Every bit is a window of about 125 us that starts with a falling edge. Start bit: low for half the window. 1: low for a quarter. 0: low for three quarters.
+; The receiver measures the low time of the start bit and looks at every following bit that long after its falling edge, so the speed may differ.
+; One reading: start, 8 bits, even parity, half a bit high, start, 8 bits, parity. Most significant bit first, 11 bits of temperature.
+; Source: ZACwire technical notes, https://www.mikrocontroller.net/attachment/52835/TSIC_ZACWIRE.pdf
+; A (the sensor) has two bytes per reading in its queue. The program adds and checks the parity.
+.name ZACwire
+.param WINDOW = 125             ; A's bit time in us
+.param GAP = 1000               ; silence before a reading, us (the real sensor measures ten times per second)
+.pins d
+.idle1 d
+.pre CLK/1000000-1
+.crc 1 1
+.time st = WINDOW / 2           ; receivers put here the low time of the start bit
+.time gap = GAP
+.tag data 0                     ; first byte: temperature bits 10-8, second: bits 7-0. TSic 206: t = value / 2047 * 200 - 50 degrees C
+.tag parity 1                   ; the parity was wrong
+.timeout WINDOW * 6 all         ; longer than a strobe
+start:  sys frame
+        load A fifo wait
+        edge A d 0 @gap idle
+        set l1 2
+pk:     edge A d 1 @(WINDOW//2) ; start bit
+        sys learn
+        set crc 0
+        set l0 8
+        edge A d 0 @(WINDOW-WINDOW//2)
+        jmp b1
+b:      edge A d 0 @WINDOW
+b1:     bit A:d @(WINDOW//4)    ; a 1 goes up here
+        get A:d fold @st
+        edge A d 1 keep @(WINDOW*3//4)
+        loop l0 b
+        push r0 tag=data
+        edge A d 0 @WINDOW      ; even parity
+        bit A:d crc @(WINDOW//4)
+        get A:d crc fold @st
+        edge A d 1 keep @(WINDOW*3//4)
+        jif crcok ok
+        push imm=0 tag=parity
+ok:     jlast l1 start
+        load A fifo wait
+        edge A d 0 @(WINDOW*3//2)
+        loop l1 pk
+        jmp start

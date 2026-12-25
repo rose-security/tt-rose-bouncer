@@ -1,0 +1,48 @@
+; AVR in-system programming (ISP): 4-byte commands while the RESET wire is low. The chip answers during the last two bytes.
+; SPI mode 0, most significant bit first. The clock must be at most 1/4 of the AVR's own clock.
+; First command 0xAC 0x53 0x00 0x00 = "programming enable": if the third byte does not come back as 0x53, the two are out of step.
+; The AVR sends every byte back while the next one comes in; in the 4th byte it sends the result of a read.
+; A's queue: any item = RESET low (then the host waits 20 ms), 4 bytes per command, (2, 0) = RESET high. B's queue: 4 bytes per command.
+; Source: https://onlinedocs.microchip.com/oxy/GUID-EC8D3BAB-0B5E-454F-AB6E-6A7C91C6F103-en-US-3/GUID-737FF6A5-3611-41DC-AC95-55D5B0568D27.html
+.name AVR ISP
+.param HALF = round(CLK/1000000)        ; 500 kHz
+.pins reset sck mosi miso
+.idle1 reset
+.tag start 0
+.tag cmd 1
+.tag echo 2                     ; answer during the third byte
+.tag answer 3                   ; answer during the fourth byte
+.tag end 4
+        drv A reset 1
+        edge A sck 0 @HALF
+start:  sys frame
+        load A fifo wait
+        edge A reset 0 @HALF
+        push imm=0 tag=start
+cmd:    load A fifo wait
+        load B fifo else=0xFF
+        set l1 4
+        set l0 8
+        bit A:mosi B:miso
+        sys event
+        choice A sck 1 reset @HALF
+        jmp s
+        push imm=0 tag=end
+        drv B miso z
+        jmp start
+b:      bit A:mosi B:miso
+        edge A sck 1 @HALF
+s:      get A:mosi B:miso
+        edge A sck 0 @HALF loop l0 b
+        push r0 tag=cmd
+        jlast l1 ans
+        loop l1 n
+n:      jlast l1 ech            ; the third byte is done
+        jmp nx
+ech:    push r1 tag=echo
+nx:     load A fifo wait
+        load B fifo else=0xFF
+        set l0 8
+        jmp b
+ans:    push r1 tag=answer
+        jmp cmd

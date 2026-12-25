@@ -1,0 +1,292 @@
+; K-line, the diagnosis wire of cars: ISO 9141-2 (wake-up with 5 baud and a handshake) and KWP2000 / ISO 14230 (FAST = 1: wake-up with 25 ms low, 25 ms high). 10400 baud, A = tester, B = car.
+; 5 baud: the tester sends the address (0x33) with 200 ms per bit. The car answers 0x55 and two key bytes; the tester sends the second one back inverted, the car the address inverted.
+; The program makes these two inverted bytes and checks them: the CRC register is only a ring of 16 bits here (address, key byte 2), every bit that comes back right leaves a 0.
+; Then requests and answers: the last byte is the sum of all bytes before it. The program checks it. L0 is the sum: "loop l0" takes 1 away, modulo 256.
+; Pauses: 5 to 20 ms between the bytes of the tester, 0 to 20 ms between those of the car, 25 to 50 ms before an answer, 55 ms before the next request.
+; So 20 ms of silence end a message. More answers may follow (other control units); "end" = nobody else talks. A request with a wrong sum gets no answer.
+; A's queue: the address (not with FAST), then requests; the last byte (the sum) has select 1. B's queue: 0x55, key 1, key 2 (not with FAST), then answers, the last byte with select 1.
+; An answer that is in the queue too early goes out as the answer of a second control unit.
+; https://www.dgtech.com/wp-content/uploads/2016/07/mod-K.pdf , https://cdn.standards.iteh.ai/samples/16738/20ff360c25c6462b811ebc0c9256eee0/ISO-9141-2-1994.pdf and
+; https://matt2005.github.io/2019-12-28-repost-reading-obd2-data-without-elm327-part2 (fast wake-up)
+.name K-line
+.param FAST = 0
+.param BAUD = 10400
+.param MS = 1000                ; microseconds in a millisecond: a test makes all pauses shorter with this
+.pins d
+.od d
+.idle1 d
+.pre CLK/500000-1               ; 2 us
+.time bt = 500000 / BAUD
+.time h = (25 if FAST else 100) * MS / 2        ; the wake-up pulse, or half a bit at 5 baud
+.time w4 = 28 * MS / 2 + 500000 / BAUD         ; both from the start of a stop bit
+.time p4 = 5.5 * MS / 2 + 500000 / BAUD
+.timeout 110 * MS / 2
+.tag wake 0                     ; the address (0 with FAST)
+.tag key 1                      ; 0x55, key 1, key 2
+.tag inv 2                      ; the two inverted bytes
+.tag ok 3                       ; 1 = the car is awake, 0 = no or wrong handshake
+.tag req 4
+.tag resp 5
+.tag sum 6                      ; 1 = right
+.tag end 7                      ; no (more) answers
+; L1 says where the time ran out: 1 in a request, 2 in an answer, 3 before an answer, 4 in the handshake
+        jnot tmo wake
+        jlast l1 rend
+        loop l1 d1
+d1:     jlast l1 aend
+        loop l1 d2
+d2:     jlast l1 over
+.if FAST == 0
+        loop l0 w1              ; the car has up to 300 ms for its first byte
+fail:   push imm=0 tag=ok
+.endif
+wake:   sys frame
+.if FAST
+        edge A d 0 rdy @h
+        edge A d 1 @h
+        push imm=0 tag=wake
+        load A fifo wait rev
+        edge A d 0 @h           ; only the tester counts the 25 ms, the others wait for the edge
+        jmp req
+.else
+.crc 16 1
+.line table=0xF0F0 crcinv
+        set crch 0
+        load A fifo wait rev
+        edge A d 0 @h
+        set l0 8
+        tick @h
+w:      tick @h
+        bit A:d
+        tick @h
+        get A:d fold
+        loop l0 w
+        push r0 tag=wake rev
+        tick @h
+        drv A d 1
+        tick @h
+        tick @h
+        sys clr0                ; r0 will count two bytes
+        set l1 4
+        set l0 3
+w1:     edge B d 0 rdy tmo @h
+k:      load B fifo wait rev    ; 0x55 and key 1
+        set l0 8
+k1:     tick @bt
+        bit B:d
+        get B:d @bt/2
+        loop l0 k1
+        push r1 tag=key rev
+        tick @bt
+        drv B d 1
+        tick keep @bt/2
+        get A:d                 ; r0 counts the rounds with ones, the wire is high
+        set l0 1
+        edge B d 0 tmo @w4/2
+        jrn r0 2 2 k
+        load B fifo wait rev    ; key 2
+        set l0 8
+k2:     tick @bt
+        bit B:d
+        get B:d fold @bt/2
+        loop l0 k2
+        push r1 tag=key rev
+        tick @bt
+        drv B d 1
+        tick keep @bt/2
+        set l0 8
+z:      get B:d crc fold        ; the wire is high, "crc" turns that into a 0: turn the ring until key 2 is on top
+        loop l0 z
+        set l0 1
+        edge A d 0 tmo @w4
+        set l0 8
+i1:     tick @bt
+        bit A:d crc
+        get A:d crc fold @bt/2
+        loop l0 i1
+        push r0 tag=inv rev
+        tick @bt
+        drv A d 1
+        tick keep @bt/2
+        set l0 1
+        edge B d 0 tmo @w4
+        set l0 8
+i2:     tick @bt
+        bit B:d crc
+        get B:d crc fold @bt/2
+        loop l0 i2
+        push r1 tag=inv rev
+        drv B d 1 @bt
+        tick @w4/2              ; not before the wire is high again
+        jnot crcok fail
+        push imm=1 tag=ok
+        tick @h/2
+.endif
+msg:    load A fifo wait rev
+        edge A d 0 @p4
+req:    set l0 0xFF
+        set tmo 20.5 * MS / 2 + 500000 / BAUD
+ra:     set l1 8
+a:      tick @bt
+        bit A:d
+        get A:d @bt/2
+        loop l1 a
+        push r0 tag=req rev
+; L0 := L0 - byte
+        jr r0 0x80 0x00 p1
+        loop l0 p1
+p1:     jr r0 0x40 0x00 p2
+        loop l0 p1a
+p1a:    loop l0 p2
+p2:     jr r0 0x20 0x00 p3
+        set l1 4
+p2a:    loop l0 p2b
+p2b:    loop l1 p2a
+p3:     jr r0 0x10 0x00 p4
+        set l1 8
+p3a:    loop l0 p3b
+p3b:    loop l1 p3a
+p4:     jr r0 0x08 0x00 p5
+        set l1 16
+p4a:    loop l0 p4b
+p4b:    loop l1 p4a
+p5:     jr r0 0x04 0x00 p6
+        set l1 32
+p5a:    loop l0 p5b
+p5b:    loop l1 p5a
+p6:     jr r0 0x02 0x00 p7
+        set l1 64
+p6a:    loop l0 p6b
+p6b:    loop l1 p6a
+p7:     jr r0 0x01 0x00 pd
+        set l1 128
+p7a:    loop l0 p7b
+p7b:    loop l1 p7a
+pd:     set l1 1
+        tick @bt
+        drv A d 1
+        tick keep @bt/2
+        jif sel0 alast
+        load A fifo wait rev
+        edge A d 0 tmo @p4
+        jmp ra
+alast:  edge ANY d 0 tmo
+        jmp ra
+; the silence says that the last byte was the sum S. L0 = -1 - data - S. Take 2 * (255 - S) away: that leaves 1
+rend:   jr r0 0x80 0x80 q1
+        loop l0 q0a
+q0a:    loop l0 q1
+q1:     jr r0 0x40 0x40 q2
+        set l1 4
+q1a:    loop l0 q1b
+q1b:    loop l1 q1a
+q2:     jr r0 0x20 0x20 q3
+        set l1 8
+q2a:    loop l0 q2b
+q2b:    loop l1 q2a
+q3:     jr r0 0x10 0x10 q4
+        set l1 16
+q3a:    loop l0 q3b
+q3b:    loop l1 q3a
+q4:     jr r0 0x08 0x08 q5
+        set l1 32
+q4a:    loop l0 q4b
+q4b:    loop l1 q4a
+q5:     jr r0 0x04 0x04 q6
+        set l1 64
+q5a:    loop l0 q5b
+q5b:    loop l1 q5a
+q6:     jr r0 0x02 0x02 qd
+        set l1 128
+q6a:    loop l0 q6b
+q6b:    loop l1 q6a
+qd:     set l1 3
+        set tmo 30 * MS / 2 + 500000 / BAUD
+        jlast l0 rok
+        push imm=0 tag=sum
+quiet:  edge ANY d 0 tmo
+        jmp resp
+rok:    push imm=1 tag=sum
+more:   edge B d 0 rdy tmo @p4
+resp:   load B fifo wait rev
+        set l0 0xFF
+        set tmo 20.5 * MS / 2 + 500000 / BAUD
+rb:     set l1 8
+b:      tick @bt
+        bit B:d
+        get B:d @bt/2
+        loop l1 b
+        push r1 tag=resp rev
+        jr r1 0x80 0x00 s1
+        loop l0 s1
+s1:     jr r1 0x40 0x00 s2
+        loop l0 s1a
+s1a:    loop l0 s2
+s2:     jr r1 0x20 0x00 s3
+        set l1 4
+s2a:    loop l0 s2b
+s2b:    loop l1 s2a
+s3:     jr r1 0x10 0x00 s4
+        set l1 8
+s3a:    loop l0 s3b
+s3b:    loop l1 s3a
+s4:     jr r1 0x08 0x00 s5
+        set l1 16
+s4a:    loop l0 s4b
+s4b:    loop l1 s4a
+s5:     jr r1 0x04 0x00 s6
+        set l1 32
+s5a:    loop l0 s5b
+s5b:    loop l1 s5a
+s6:     jr r1 0x02 0x00 s7
+        set l1 64
+s6a:    loop l0 s6b
+s6b:    loop l1 s6a
+s7:     jr r1 0x01 0x00 sd
+        set l1 128
+s7a:    loop l0 s7b
+s7b:    loop l1 s7a
+sd:     set l1 2
+        tick @bt
+        drv B d 1
+        tick keep @bt/2
+        jif sel0 blast
+        load B fifo wait rev
+        edge B d 0 tmo @bt
+        jmp rb
+blast:  edge ANY d 0 tmo
+        jmp rb
+aend:   jr r1 0x80 0x80 u1
+        loop l0 u0a
+u0a:    loop l0 u1
+u1:     jr r1 0x40 0x40 u2
+        set l1 4
+u1a:    loop l0 u1b
+u1b:    loop l1 u1a
+u2:     jr r1 0x20 0x20 u3
+        set l1 8
+u2a:    loop l0 u2b
+u2b:    loop l1 u2a
+u3:     jr r1 0x10 0x10 u4
+        set l1 16
+u3a:    loop l0 u3b
+u3b:    loop l1 u3a
+u4:     jr r1 0x08 0x08 u5
+        set l1 32
+u4a:    loop l0 u4b
+u4b:    loop l1 u4a
+u5:     jr r1 0x04 0x04 u6
+        set l1 64
+u5a:    loop l0 u5b
+u5b:    loop l1 u5a
+u6:     jr r1 0x02 0x02 ud
+        set l1 128
+u6a:    loop l0 u6b
+u6b:    loop l1 u6a
+ud:     set l1 3
+        set tmo 30 * MS / 2 + 500000 / BAUD
+        jlast l0 rok
+        push imm=0 tag=sum
+        jmp more
+over:   push imm=0 tag=end
+        jmp msg

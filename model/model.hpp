@@ -116,6 +116,10 @@ struct Core {
     bool fy = false;  // "facing Y"
     bool lost = false, lerr = false, eop = false, tmof = false, blocked = false, alert = false, ovf = false,
          halted = false;
+    bool late = false;   // section 3, strict: a marked instruction started late
+    bool broken = false; // section 4, guard: start again in this cycle
+    std::array<bool, 4> moved{};  // section 4, guard: this pin changed on X since the last EDGE or CHOICE was done
+    bool fresh = true;   // the instruction at pc has not executed a cycle yet
     std::array<uint8_t, 2> d{}, v{};  // [X] = xd, xv  [Y] = yd, yv, one bit per logical pin
     std::array<uint8_t, 4> dir{}, blank{};
     std::array<uint8_t, 2> lprev{};  // lxp, lyp
@@ -131,6 +135,7 @@ struct Core {
     bool od(int p) const { return bit(PINS, p); }
     bool take() const { return bit(PINS, 4); }
     bool str(int p) const { return bit(PINS, 8 + p); }
+    bool guard(int p) const { return bit(PINS, 12 + p); }
 
     size_t own_side() const { return fy ? Y : X; }  // section 2: E, the own side of roles A, B and MON
 
@@ -146,6 +151,7 @@ struct Core {
 // Section 7, space 1.
 struct HostRegs {
     uint8_t role = 0;
+    bool chain = false;             // reports go to the next core's TX FIFO
     uint8_t idle = 0;               // idle[3:0]
     std::array<uint32_t, 2> map{};  // [X] = MAPX, [Y] = MAPY
     uint16_t tagen = 0;
@@ -193,6 +199,8 @@ private:
         HostRegs h;
         Fifo<8> tx;   // {sel[9:8], data[7:0]}
         Fifo<16> rx;  // {viol[13], blocked[12], tag[11:8], data[7:0]}
+        bool cv = false;   // section 7, chain: an item on its way to the next core
+        uint16_t cd = 0;
     };
     struct State {
         uint8_t s1_ui = 0, s2_ui = 0, s1_uio = 0, s2_uio = 0, u1 = 0, u2 = 0;  // section 1
@@ -219,6 +227,7 @@ private:
         uint8_t target = 0;
         bool event = false;
         bool tc_only = false;  // TC := T without an event (keep)
+        bool timeout = false;
         int own = -1;          // pin that the instruction itself drives on the far side in this cycle (end of a relayed CHOICE)
     };
 
@@ -290,14 +299,14 @@ private:
         const Core& c = pc.core;
         switch (reg) {
             // AMBIG 5: registers listed without "write" or "read" (0-3, 8-11) can be read back; 4 and 7 read 0.
-            case 0: return (uint32_t(pc.h.idle) << 4) | pc.h.role;
+            case 0: return (uint32_t(pc.h.idle) << 4) | (uint32_t(pc.h.chain) << 2) | pc.h.role;
             case 1: return pc.h.map[X];
             case 2: return pc.h.map[Y];
             case 3: return pc.h.tagen;
             case 5: return pc.rx.empty() ? 0 : (1u << 16) | pc.rx.front();
             // role is the live role, held while stopped like all other core state
             case 6: return (uint32_t(pc.tx.count) << 24) | (uint32_t(pc.rx.count) << 16) | (uint32_t(c.run) << 15) |
-                           (uint32_t(flags(c)) << 7) | (uint32_t(c.role) << 5);
+                           (uint32_t(flags(c)) << 7) | (uint32_t(c.role) << 5) | (uint32_t(c.late) << 4);
             case 8: case 9: case 10: case 11: return pc.h.rule[reg - 8];
             case 13: return pc.rx.count < 2 ? 0 : (1u << 16) | pc.rx.buf[(pc.rx.rd + 1) % 16];
             default: return 0;
@@ -356,7 +365,9 @@ private:
             Io io;
             io.tx_avail = !sc.tx.empty();
             io.tx_item = sc.tx.empty() ? uint16_t(0) : sc.tx.front();
-            io.rx_full = sc.rx.full();
+            io.rx_full = sc.rx.full() && !sc.h.chain;
+            const PerCore& before = s.c[(k + s.c.size() - 1) % s.c.size()];
+            const PerCore& after = s.c[(k + 1) % s.c.size()];
 
             const std::array<uint8_t, 2> l = {pin_values(sc.h.map[X], sc.h.idle), pin_values(sc.h.map[Y], sc.h.idle)};
             Result r;
@@ -378,9 +389,16 @@ private:
 
             // FIFOs. 10(3): full and empty are judged at the start of the cycle, and a flush wins over a push.
             if (io.tx_pop) nc.tx.pop();
-            if (we && bus_reg == 4 && !sc.tx.full()) nc.tx.push(static_cast<uint16_t>(in.bus_wdata & 0x3FF));
+            if (before.cv) {   // a chain item wins over a host write
+                if (!sc.tx.full()) nc.tx.push(before.cd);
+            } else if (we && bus_reg == 4 && !sc.tx.full()) {
+                nc.tx.push(static_cast<uint16_t>(in.bus_wdata & 0x3FF));
+            }
+            if (sc.cv && after.tx.full() && sc.core.run && !sc.core.starting) nc.core.ovf = true;
             if (re && bus_reg == 5 && !sc.rx.empty()) nc.rx.pop();
-            if (io.rx_push) nc.rx.push(io.rx_item);
+            nc.cv = io.rx_push && sc.h.chain && bits(io.rx_item, 13, 12) == 0;
+            nc.cd = static_cast<uint16_t>(io.rx_item & 0x3FF);   // the two low bits of the label become the kind
+            if (io.rx_push && !sc.h.chain) nc.rx.push(io.rx_item);
             if (we && bus_reg == 7) {
                 nc.tx.clear();
                 nc.rx.clear();
@@ -389,6 +407,7 @@ private:
             if (we) switch (bus_reg) {
                     case 0:
                         nc.h.role = in.bus_wdata & 3;
+                        nc.h.chain = bit(in.bus_wdata, 2);
                         nc.h.idle = static_cast<uint8_t>(bits(in.bus_wdata, 7, 4));
                         break;
                     case 1: nc.h.map[X] = in.bus_wdata & 0xFFFFF; break;
@@ -435,7 +454,7 @@ private:
         if (in.bus_we && space == 2) {
             if (a == 3) n.gate_mode = in.bus_wdata & 3;
             if (a == 5) n.gate_check = in.bus_wdata;
-            if (a == 6) n.gate_region = in.bus_wdata & 0xFFFFF;
+            if (a == 6) n.gate_region = in.bus_wdata & 0x1FFFFF;
         }
 
         std::swap(s_, n_);
@@ -451,6 +470,18 @@ private:
             r = with_bit(r, p, b);
         }
         return r;
+    }
+
+    // section 3, strict: the mark that forbids a late start. In EDGE it only counts for the owner.
+    static bool is_strict(const Core& s, uint32_t w) {
+        switch (bits(w, 31, 28)) {
+            case 1: return bit(w, 17) && ((s.role == ROLE_A && bits(w, 27, 26) == OWN_A) || (s.role == ROLE_B && bits(w, 27, 26) == OWN_B));
+            case 2: return bit(w, 17);
+            case 3: return bit(w, 15);
+            case 4: return bit(w, 12);
+            case 11: return bit(w, 20);
+            default: return false;
+        }
     }
 
     // ---------------------------------------------------------------- one cycle of a core with run = 1, from c+2 on
@@ -470,7 +501,9 @@ private:
         if (s.bubble != 0) {
             n.bubble = static_cast<uint8_t>(s.bubble - 1);
         } else if (!s.halted) {
+            if (s.fresh && is_strict(s, prog[s.pc]) && s.T > s.ts(bits(prog[s.pc], 8, 0))) n.late = true;
             r = execute(s, n, h, prog[s.pc], l, io, track);
+            n.fresh = r.done;
             if (r.done) {
                 n.pc = r.jump ? r.target : static_cast<uint8_t>(s.pc + 1);  // wraps at 256
                 n.bubble = r.jump ? 1 : 0;
@@ -491,14 +524,59 @@ private:
                 }
             }
         }
+        // section 4, guard. Everybody but A judges what happens on X
+        const bool restart = s.broken && !s.halted;
+        bool hit = false;
+        if (s.role != ROLE_A && !s.halted) {
+            const auto resting = [&](uint8_t levels, int p) { return bit(levels, p) == bit(h.idle, p); };
+            const auto changed = [&](int p) { return bit(l[X], p) != bit(s.lprev[X], p); };
+            const bool quiet = s.guard(0) && resting(l[X], 0) && resting(s.lprev[X], 0);
+            const uint32_t w = s.bubble == 0 ? prog[s.pc] : 0;  // 0 is a SYS that does nothing: looks at nothing
+            const unsigned op = bits(w, 31, 28), o = bits(w, 27, 26);
+            const int p = static_cast<int>(bits(w, 25, 24)), q = static_cast<int>(bits(w, 20, 19));
+            const bool frame = op == 0 && bit(w, 1) && s.guard(0);
+            const bool first = bit(l[s.role == ROLE_MID ? near(o) : s.own_side()], p) == bit(w, 23);  // CHOICE: p has its value
+            for (int g = 0; g < 4; g++) {
+                if (!s.guard(g)) continue;
+                const bool seen = frame || (o != OWN_B && (((op == 1 || op == 5) && g == p) || (op == 5 && g == q && !first)));
+                if (changed(g) && !seen && (g == 0 || !quiet)) hit = true;                                                  // rule 1
+                if (g != 0 && s.guard(0) && !resting(l[X], 0) && resting(s.lprev[X], 0) && !resting(l[X], g)) hit = true;  // rule 2
+            }
+            if (s.role == ROLE_MID && bits(s.PINS, 15, 12) != 0 && op == 4 && bit(w, 27) && s.T >= s.ts(bits(w, 8, 0))) {   // rule 3
+                const int d = static_cast<int>(bits(w, 26, 25));
+                if (s.dir[static_cast<size_t>(d)] == 1 && (changed(d) || s.moved[static_cast<size_t>(d)])) hit = true;
+            }
+        }
+        if (hit && s.role == ROLE_MID) n.blocked = n.alert = true;
+        n.broken = hit;
+        for (int p = 0; p < 4; p++) {
+            const bool now = bit(l[X], p) != bit(s.lprev[X], p);
+            const unsigned op = s.bubble == 0 && !s.halted ? bits(prog[s.pc], 31, 28) : 0;
+            const bool judged = (op == 1 || op == 5) && r.done && !r.timeout;
+            n.moved[static_cast<size_t>(p)] = now || (!judged && s.moved[static_cast<size_t>(p)]);
+        }
+        if (restart) {  // as a timeout: one cycle after the hit
+            release_all(h, n);
+            n.ph = 0;
+            n.tmof = true;
+            n.pc = 0;
+            n.bubble = 1;
+            n.fresh = true;
+        }
         // section 4, blocked. In the cycle where `frame` clears it, pins are still released if fy = 0: 10(4).
         if ((s.blocked || n.blocked) && h.role == ROLE_MID && !s.fy && !n.fy) {
             release_side(h, n, X);
             release_side(h, n, Y);
         }
 
+        // section 3, strict: one cycle after the late start
+        if (s.late && !s.halted) {
+            release_all(h, n);
+            n.halted = n.alert = true;
+        }
+
         // section 3, timer. It goes on while halted: 10(2).
-        const bool event = r.event || track;
+        const bool event = r.event || track || restart;
         if (event || r.tc_only) n.TC = s.T;
         if (event) {
             n.T = s.PRE == 0 ? 1 : 0;
@@ -598,6 +676,7 @@ private:
             n.ph = 0;
             n.tmof = true;
             r.event = true;
+            r.timeout = true;
             jump(0);
         };
 
@@ -630,12 +709,15 @@ private:
 
         switch (bits(w, 31, 28)) {
             case 0: {  // SYS
+                bool waits = false;
                 if (bit(w, 0)) n.halted = true;
                 if (bit(w, 1)) {  // frame
                     n.role = h.role;
                     n.fy = false;
                     n.bo = 0;
-                    n.blocked = n.lost = n.lerr = n.eop = n.tmof = n.stf = n.rep = false;
+                    n.lost = n.lerr = n.eop = n.tmof = n.stf = n.rep = false;
+                    waits = h.role != ROLE_A && s.guard(0) && bit(l[X] ^ h.idle, 0);  // section 4, guard: rule 4
+                    n.blocked = waits && h.role == ROLE_MID;
                     n.mod = {};
                 }
                 if (bit(w, 2)) n.alert = true;
@@ -666,7 +748,7 @@ private:
                 if (bit(w, 18)) n.K[0] = s.TC;
                 if (bit(w, 16)) n.CRC = (s.CRC << 1) ^ ((bit(s.CRC, 31) != ((s.r0 & 1) != 0)) ? s.POLY : 0);
                 if (bit(w, 14)) r.event = true;
-                complete();
+                if (!waits) complete();
                 break;
             }
 
@@ -1112,7 +1194,7 @@ private:
             case 11: n.POLY = (s.POLY & 0xFFFF0000) | val; break;
             case 12: n.LTAB = val; break;
             case 13: n.LCFG = static_cast<uint8_t>(val); break;
-            case 14: n.PINS = val & 0xFFF; break;
+            case 14: n.PINS = val; break;
             default: break;  // 15 nothing
         }
     }

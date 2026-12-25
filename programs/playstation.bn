@@ -1,0 +1,46 @@
+; PlayStation controller: both directions at once, least significant bit first, and an acknowledge pulse from the controller after every byte.
+; The clock rests high. Data changes after the falling edge and is taken at the rising edge. 250 kHz.
+; After every byte but the last one the controller pulls ACK low for some microseconds. No pulse within 60 us: the packet is over, or there is no controller.
+; A packet to read a digital pad: 0x01 0x42 0x00 0x00 0x00. Answers: anything, 0x41 (kind of pad), 0x5A, two bytes of buttons (0 = pressed).
+; There is a fifth wire, ATT (low during a packet). A core has only four pins: another core or the host computer has to drive ATT.
+; A is the console, B the controller. A's queue: bytes. B's queue: bytes, the last one as (1, byte): no acknowledge.
+; Source: https://nakardo.github.io/emu-docs/PlayStation/psxcont
+.name PlayStation controller
+.pins clk cmd dat ack
+.od dat ack
+.idle1 clk cmd dat ack
+.time h = CLK / 500000
+.time wait = CLK * 60 / 1000000
+.tag cmd 0
+.tag dat 1
+.tag end 2
+        edge A clk 1 @h
+start:  sys frame
+        load A fifo wait rev
+        sys event
+byte:   edge A clk 0 @h
+        load B fifo else=0xFF rev
+        set l0 8
+        jmp b1
+b:      edge A clk 0 @h
+b1:     bit A:cmd B:dat
+        edge A clk 1 @h
+        get A:cmd B:dat
+        loop l0 b
+        push r0 tag=cmd rev
+        push r1 tag=dat rev
+        drv B dat 1
+        drv B ack 1             ; (the middle now looks at the controller's side)
+        jnot roleB w
+        jif sel0 w
+        edge B ack 0 @wait/8
+        jmp w2
+w:      jnot x.ack w1
+        tick keep
+        jnot long@wait w
+        push imm=0 tag=end
+        jmp start
+w1:     edge B ack 0
+w2:     edge B ack 1 @h
+        load A fifo wait rev
+        jmp byte

@@ -14,7 +14,8 @@
 e:      edge A d 0 @bt
         edge A d 1 @bt loop l0 e
         push tch tag=speed_hi check
-frame:  load A fifo wait rev
+frame:  sys frame
+        load A fifo wait rev
         edge A d 0 @bt
         set l0 8
 b:      tick @bt

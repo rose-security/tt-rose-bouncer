@@ -1,0 +1,128 @@
+; CRSF (TBS Crossfire, ExpressLRS radio control): 416666 baud 8N1, frames 0xC8, LEN, TYPE, payload, CRC. LEN counts everything after itself (2 to 62).
+; The CRC-8 (polynomial 0xD5, over TYPE and payload) goes through each byte with bit 7 first, but the wire sends bit 0 first. The program makes and checks it anyway:
+; it runs the register backwards (the mirrored polynomial 0x57 divides by x) and after every byte takes 77 empty steps, which multiply by x^16, because x^93 = 1.
+; A's queue: 0xC8, LEN, TYPE, payload. The CRC is made by the program. A byte that is not 0xC8 between two frames is reported and skipped.
+; https://github.com/tbs-fpv/tbs-crsf-spec/blob/main/crsf.md
+.name CRSF
+.param BAUD = 416666            ; ExpressLRS receivers often use 420000
+.param BAD = 0                  ; 1: spoil the CRC on purpose (test)
+.pins d
+.idle1 d
+.crc 8 0x57
+.time bt = CLK / BAUD
+.tag sync 0
+.tag len 1
+.tag data 2                     ; TYPE and payload
+.tag crc 3
+.tag ok 4                       ; 1 = CRC right
+start:  sys frame
+        load A fifo wait rev
+        edge A d 0 @bt
+        set l0 8
+s:      tick @bt
+        bit A:d
+        get A:d @bt/2
+        loop l0 s
+        push r0 tag=sync rev
+        tick @bt
+        drv A d 1
+        tick keep @bt/2
+        jrn r0 0xFF rev8(0xC8) start
+        load A fifo wait rev
+        edge A d 0 @bt
+        set l0 8
+n:      tick @bt
+        bit A:d
+        get A:d @bt/2
+        loop l0 n
+        push r0 tag=len rev
+        set l1 62               ; L1 := LEN - 1 = 62 - 63 + LEN: take away the value of every bit that is 0
+        jr r0 0x80 0x80 n0
+        loop l1 n0
+n0:     jr r0 0x40 0x40 n1
+        loop l1 n0a
+n0a:    loop l1 n1
+n1:     jr r0 0x20 0x20 n2
+n1_0:   loop l1 n1_1
+n1_1:   loop l1 n1_2
+n1_2:   loop l1 n1_3
+n1_3:   loop l1 n2
+n2:     tick @bt
+        drv A d 1
+        jr r0 0x10 0x10 n3
+n2_0:   loop l1 n2_1
+n2_1:   loop l1 n2_2
+n2_2:   loop l1 n2_3
+n2_3:   loop l1 n2_4
+n2_4:   loop l1 n2_5
+n2_5:   loop l1 n2_6
+n2_6:   loop l1 n2_7
+n2_7:   loop l1 n3
+n3:     jr r0 0x08 0x08 n4
+        set l0 2
+n3_0:   loop l1 n3_1
+n3_1:   loop l1 n3_2
+n3_2:   loop l1 n3_3
+n3_3:   loop l1 n3_4
+n3_4:   loop l1 n3_5
+n3_5:   loop l1 n3_6
+n3_6:   loop l1 n3_7
+n3_7:   loop l1 n3_8
+n3_8:   loop l0 n3_0
+n4:     jr r0 0x04 0x04 n5
+        set l0 4
+n4_0:   loop l1 n4_1
+n4_1:   loop l1 n4_2
+n4_2:   loop l1 n4_3
+n4_3:   loop l1 n4_4
+n4_4:   loop l1 n4_5
+n4_5:   loop l1 n4_6
+n4_6:   loop l1 n4_7
+n4_7:   loop l1 n4_8
+n4_8:   loop l0 n4_0
+n5:     jrn r0 0x03 0 start     ; longer than 63: not a frame
+        set crc 0
+by:     load A fifo wait rev
+        edge A d 0 @bt
+        set l0 8
+b:      tick @bt
+        bit A:d
+        get A:d fold @bt/2
+        loop l0 b
+        push r0 tag=data rev
+        tick @bt
+        drv A d 1
+        sys clr0
+        set l0 7                ; 7 * 11 empty steps
+z:      sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        loop l0 z
+        loop l1 by
+        edge A d 0 @bt          ; the CRC
+        set l0 8
+c:      tick @bt
+.if BAD
+        bit A:d
+.else
+        bit A:d crc
+.endif
+        get A:d crc fold @bt/2
+        loop l0 c
+        push r0 tag=crc rev
+        tick @bt
+        drv A d 1
+        tick keep @bt/2
+        jif crcok good
+        push imm=0 tag=ok
+        jmp start
+good:   push imm=1 tag=ok
+        jmp start

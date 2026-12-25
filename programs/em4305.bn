@@ -1,0 +1,173 @@
+; EM4205/EM4305: a reader (A) writes to an RFID tag (B) by switching its 125 kHz field off for short moments.
+; The wire is the field itself: the carrier while the field is on, low while it is off.
+;   a one:  32 periods of field          a zero: 18 periods of field, then 20 without
+;   frame:  field stop, 0, command (3 bits + parity), [word number (4 bits, 0, 0 + parity)], [4 x (8 bits + parity), column parity, 0]
+; The host of A sends the command (1 login, 2 write word, 4 read word, 5 disable, 6 protect), then the word number (only 2 and 4), then 4 bytes (not 4).
+; Reports: cmd = command, addr = 4 x word number + 1 if it is a write, data, parity = column parity (the word is complete and right), error.
+.name EM4305
+.param KHZ = 125
+.pins d
+.time h = CLK / (KHZ * 2000)            ; half a period of the field
+.time off = CLK * 39 / (KHZ * 2000)     ; 19.5 periods. With the low half of the last period: 20
+.time col = 65535                       ; a flag, not a time: 0 = this row is the column parity
+.time s = 10                            ; which row is this? 10 command, 20 word number, 320 160 80 40 the four data rows
+.line table=0x1010 toggle               ; not on the wire: A uses the line code to count the ones. Piece 1 is the parity
+.crc 8 1                                ; x^8 + 1: the column parity
+.tag cmd 0
+.tag addr 1
+.tag data 2
+.tag parity 3
+.tag error 4
+
+start:  edge A d 0                      ; no field
+        jnot roleA sync
+idle:   jnot txne idle
+on:     set l1 5                        ; 640 periods of field: the tag wakes up, or writes its memory
+on1:    set l0 128
+on2:    edge A d 1 @h
+        edge A d 0 @h loop l0 on2
+        loop l1 on1
+        jnot txne start
+        load A fifo
+        set l0 4
+sh:     get A:d                         ; the command is in the low bits: move it up
+        loop l0 sh
+        sys frame
+        set l0 3
+ffs:    tick @off loop l0 ffs           ; field stop: 59 periods
+        jmp cmd
+
+; ---- everybody else: look for a field stop. Every edge of the carrier starts the timer again
+sync:   sys track=d
+s1:     tick @off/2
+        jnot long@off/2 s1
+        tick @off
+        jnot long@off s1                ; only the gap of a zero
+        sys frame
+        jif roleA start
+        edge A d 1                      ; the field is back
+
+; ---- the rows
+cmd:    sys clr0
+        set k2 65535
+        set k3 10
+        set l1 4                        ; a zero and the command
+row:    jif roleA t
+
+; one row, receivers: 64 edges without a gap are a one. Two copies: even and odd number of ones so far
+e:      set l0 64
+e1:     tick @off/2
+        jif long@off/2 e0
+        loop l0 e1
+        get A:d fold                    ; the 64th edge goes up: reads 1
+        loop l1 o
+        jmp po
+e0:     get A:d fold                    ; in the gap: reads 0
+        edge A d 1
+        loop l1 e
+pe:     set l0 64                       ; a parity bit 0 must follow
+pe1:    tick @off/2
+        jif long@off/2 pe2
+        loop l0 pe1
+        jmp bad
+pe2:    edge A d 1
+        jmp next
+o:      set l0 64
+o1:     tick @off/2
+        jif long@off/2 o0
+        loop l0 o1
+        get A:d fold
+        loop l1 e
+        jmp pe
+o0:     get A:d fold
+        edge A d 1
+        loop l1 o
+po:     jif long@col pe                 ; behind the column parity: always 0
+        set l0 64                       ; a parity bit 1 must follow
+po1:    tick @off/2
+        jif long@off/2 bad
+        loop l0 po1
+        jmp next
+
+; one row, sender
+t:      sys line
+tb:     jif long@col tc
+        bit A:d line=0 @h               ; a one: the period starts here. A zero: two clocks later
+        get A:d line=0 last fold
+        jmp t1
+tc:     bit A:d line=0 crc @h
+        get A:d line=0 last crc fold
+t1:     edge A d 1
+        set l0 32
+        jr r0 1 1 t2
+        set l0 18
+t2:     edge A d 0 @h
+        jlast l0 t3
+        edge A d 1 @h
+        loop l0 t2
+t3:     jr r0 1 1 t4
+        tick @off
+t4:     loop l1 tb
+        jif long@col tz
+        bit A:d line=1 @h               ; the parity
+        set l0 4
+tw:     tick keep loop l0 tw            ; until the chip sees its own wire
+        jif x.d to
+tz:     edge A d 1 @h                   ; parity 0, or the stop bit
+        set l0 18
+tz1:    edge A d 0 @h
+        jlast l0 tz2
+        edge A d 1 @h
+        loop l0 tz1
+tz2:    tick @off
+        jmp next
+to:     edge A d 1
+        set l0 32
+to1:    edge A d 0 @h
+        jlast l0 next
+        edge A d 1 @h
+        loop l0 to1
+
+; ---- the row is complete and its parity right: report it. What comes next?
+next:   jif long@col fin
+        tick keep @12                   ; now the "last wait" is 12 clocks, and s can be compared with it
+        jif long@s wcmd
+        jif long@s/2 waddr
+        push r0 rev tag=data
+        jif long@s/4 column
+        jif long@s/8 d3
+        tick keep @24
+        jif long@s/8 d2
+        set k3 160
+        jmp dn
+d2:     set k3 80
+        jmp dn
+d3:     set k3 40
+        jmp dn
+wcmd:   push r0 tag=cmd
+        jr r0 7 2 toaddr
+        jrn r0 7 4 todata
+toaddr: load A fifo rev wait
+        set k3 20
+        set l1 6
+        jmp row
+waddr:  push r0 rev tag=addr            ; r0: two bits of the command, four of the number, 0, 0
+        jrn r0 0x80 0x80 done           ; a read ends here
+todata: set crc 0
+        set k3 320
+dn:     load A fifo rev wait
+        set l1 8
+        jmp row
+column: set k2 0
+        set l1 8
+        jmp row
+fin:    jnot crcok bad
+        push r0 rev tag=parity
+done:   jif roleA on
+        jmp sync
+
+bad:    sys event
+        tick @12
+        jif long@s sync                 ; that was no command, only the field
+        push imm=0 tag=error
+        jmp sync

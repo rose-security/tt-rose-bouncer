@@ -1,0 +1,85 @@
+; PIC in-circuit serial programming (ICSP): 6-bit commands, some with a 16-clock data word. Two wires, least significant bit first.
+; Data changes after the rising clock edge and is taken at the falling edge. At least 1 us lies between a command and its data word.
+; A data word: a 0, 14 bits, a 0. In a read the PIC drives the wire from the second rising edge to the 16th.
+; Commands with data to the PIC: 0 load configuration, 2 load program memory, 3 load data memory. From the PIC: 4 read program memory, 5 read data memory.
+; Others have no data: 6 increment address, 8 and 24 begin programming, ... The host makes the programming voltage and the long waits.
+; A's queue: command, then for a load low byte, high byte (6 bits). B's queue: low byte, high byte for a read.
+; Source: https://ww1.microchip.com/downloads/en/DeviceDoc/39607c.pdf (3.4)
+.name PIC ICSP
+.param HALF = round(CLK/4000000)        ; 0.25 us, at least 0.1 us
+.param DLY = round(CLK*12/10000000)     ; 1.2 us, at least 1 us
+.pins pgc pgd
+.tag cmd 0                      ; command << 2
+.tag wlow 1
+.tag whigh 2                    ; bits 13:8, << 2
+.tag rlow 3
+.tag rhigh 4
+        drv A pgd 0
+        edge A pgc 0 @DLY
+start:  sys frame
+        load A fifo wait rev
+        sys clr0
+        set l0 6
+        edge A pgc 1 @DLY
+        jmp c1
+c:      edge A pgc 1 @HALF
+c1:     bit A:pgd
+        edge A pgc 0 @HALF
+        get A:pgd
+        loop l0 c
+        push r0 tag=cmd rev
+        jr r0 0x3F 0x00 ld      ; the bits of the command, first one on the left
+        jr r0 0x3F 0x10 ld
+        jr r0 0x3F 0x30 ld
+        jr r0 0x3F 0x08 rd
+        jr r0 0x3F 0x28 rd
+        jmp start
+ld:     edge A pgc 1 @DLY
+        drv A pgd 0
+        edge A pgc 0 @HALF
+        load A fifo wait rev
+        set l0 8
+l:      edge A pgc 1 @HALF
+        bit A:pgd
+        edge A pgc 0 @HALF
+        get A:pgd
+        loop l0 l
+        push r0 tag=wlow rev
+        load A fifo wait rev
+        sys clr0
+        set l0 6
+h:      edge A pgc 1 @HALF
+        bit A:pgd
+        edge A pgc 0 @HALF
+        get A:pgd
+        loop l0 h
+        push r0 tag=whigh rev
+        edge A pgc 1 @HALF
+        drv A pgd 0
+        edge A pgc 0 @HALF
+        jmp start
+rd:     drv A pgd z @HALF/2     ; hold time, then the wire is free
+        load B fifo else=0xFF rev
+        edge A pgc 1 @DLY
+        edge A pgc 0 @HALF
+        set l0 8
+r:      edge A pgc 1 @HALF
+        bit B:pgd
+        edge A pgc 0 @HALF
+        get B:pgd
+        loop l0 r
+        push r1 tag=rlow rev
+        load B fifo else=0xFF rev
+        sys clr1
+        set l0 6
+q:      edge A pgc 1 @HALF
+        bit B:pgd
+        edge A pgc 0 @HALF
+        get B:pgd
+        loop l0 q
+        push r1 tag=rhigh rev
+        edge A pgc 1 @HALF
+        drv B pgd z
+        edge A pgc 0 @HALF
+        drv A pgd 0
+        jmp start

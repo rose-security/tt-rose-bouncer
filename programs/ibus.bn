@@ -1,0 +1,198 @@
+; FlySky iBUS (radio control receivers): 115200 baud 8N1, 32 bytes: 0x20 0x40, 14 channels with the low byte first, checksum with the low byte first.
+; The checksum is 0xFFFF minus the sum of the first 30 bytes. So all bytes together, with the last one counted 256 times, give 65535.
+; The CRC register does this addition: with a primitive polynomial of 13 bits it runs through 8191 states, and one step (with a 1) adds one.
+; The last byte is always 0xE0 to 0xFF, because the sum is smaller than 0x2000. Without 256 * 0xE0 the total must be 8191: exactly one full turn, back to 0.
+; A's queue: the 32 bytes, the host makes the checksum. Bytes that do not start a frame are skipped.
+; https://docs.rs/parse_rc_ibus/latest/src/parse_rc_ibus/lib.rs.html
+.name iBUS
+.param BAUD = 115200
+.pins d
+.idle1 d
+.crc 13 0x001B                  ; x^13 + x^4 + x^3 + x + 1
+.time bt = CLK / BAUD
+.tag data 0
+.tag ok 1                       ; 1 = checksum right
+start:  sys frame
+        load A fifo wait rev
+        edge A d 0 @bt
+        set l0 8
+s:      tick @bt
+        bit A:d
+        get A:d @bt/2
+        loop l0 s
+        tick @bt
+        drv A d 1
+        tick keep @bt/2
+        jrn r0 0xFF rev8(0x20) start
+again:  load A fifo wait rev
+        edge A d 0 @bt
+        set l0 8
+t:      tick @bt
+        bit A:d
+        get A:d @bt/2
+        loop l0 t
+        tick @bt
+        drv A d 1
+        tick keep @bt/2
+        jr r0 0xFF rev8(0x20) again
+        jrn r0 0xFF rev8(0x40) start
+        push imm=0x20 tag=data
+        push imm=0x40 tag=data
+        set crc 0x19080000           ; the register after 0x20 + 0x40 steps
+        set l1 29               ; 28 channel bytes and the low byte of the checksum
+by:     load A fifo wait rev
+        edge A d 0 @bt
+        tick @bt                ; bit 0
+        bit A:d
+        get A:d @bt/2
+        jr r0 1 0 b0
+        sys fold0
+b0:     tick @bt                ; bit 1
+        bit A:d
+        get A:d @bt/2
+        jr r0 1 0 b1
+        sys fold0
+        sys fold0
+b1:     tick @bt                ; bit 2
+        bit A:d
+        get A:d @bt/2
+        jr r0 1 0 b2
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+b2:     tick @bt                ; bit 3
+        bit A:d
+        get A:d @bt/2
+        jr r0 1 0 b3
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+b3:     tick @bt                ; bit 4
+        bit A:d
+        get A:d @bt/2
+        jr r0 1 0 b4
+        set l0 2
+b4s:    sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        loop l0 b4s
+b4:     tick @bt                ; bit 5
+        bit A:d
+        get A:d @bt/2
+        jr r0 1 0 b5
+        set l0 4
+b5s:    sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        loop l0 b5s
+b5:     tick @bt                ; bit 6
+        bit A:d
+        get A:d @bt/2
+        jr r0 1 0 b6
+        set l0 8
+b6s:    sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        loop l0 b6s
+b6:     tick @bt                ; bit 7
+        bit A:d
+        get A:d @bt/2
+        jr r0 1 0 b7
+        set l0 16
+b7s:    sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        loop l0 b7s
+b7:     push r0 tag=data rev    ; every bit that is 1 has moved the register by its value
+        tick @bt
+        drv A d 1
+        tick keep @bt/2
+        loop l1 by
+        load A fifo wait rev
+        edge A d 0 @bt
+        set l0 8
+h:      tick @bt
+        bit A:d
+        get A:d @bt/2
+        loop l0 h
+        push r0 tag=data rev
+        tick @bt
+        drv A d 1
+        tick keep @bt/2         ; not before the wire is high again
+        jrn r0 7 7 bad          ; not 0xE0 or more
+        jr r0 0x80 0 h0
+        set l1 1
+h0a:    set l0 64
+h0b:    sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        loop l0 h0b
+        loop l1 h0a
+h0:             jr r0 0x40 0 h1
+        set l1 2
+h1a:    set l0 64
+h1b:    sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        loop l0 h1b
+        loop l1 h1a
+h1:             jr r0 0x20 0 h2
+        set l1 4
+h2a:    set l0 64
+h2b:    sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        loop l0 h2b
+        loop l1 h2a
+h2:             jr r0 0x10 0 h3
+        set l1 8
+h3a:    set l0 64
+h3b:    sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        loop l0 h3b
+        loop l1 h3a
+h3:             jr r0 0x08 0 h4
+        set l1 16
+h4a:    set l0 64
+h4b:    sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        loop l0 h4b
+        loop l1 h4a
+h4:     jif crcok good
+bad:    push imm=0 tag=ok
+        jmp start
+good:   push imm=1 tag=ok
+        jmp start

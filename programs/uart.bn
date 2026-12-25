@@ -21,6 +21,7 @@
 .tag data 0
 .tag bad 1                      ; stop bit missing
 .tag parity 2                   ; parity wrong
+        edge A d (1-INV)        ; the sender sets the line first, the receivers wait for that: a line without a pull-up may rest at the wrong level
 frame:  sys frame
         load A fifo wait rev
         edge A d INV @st        ; start bit; the stop bit of the last frame lasts at least this long

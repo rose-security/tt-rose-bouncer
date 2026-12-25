@@ -1,0 +1,32 @@
+; WS2801 LED driver chain: clock and data, 24 bits per LED (red, green, blue), taken at the rising clock edge.
+; A clock that stays low for 500 us shows the new colours. While the host computer is slow, the clock therefore waits high.
+; A's queue: 3 bytes per LED, then (1, 0) = show.
+; Source: https://cdn-shop.adafruit.com/datasheets/WS2801.pdf
+.name WS2801
+.param HALF = 10
+.pins ck sd
+.time rs = CLK*56/100000        ; 560 us: enough for a clock that is a bit slow
+.timeout CLK/2000
+.tag data 0
+.tag show 1
+        jnot tmo go             ; address 0 is also where a timeout lands
+        jlast l1 fin
+go:     edge A ck 0
+        sys frame
+        set l1 2                ; 1 = bytes were seen in this frame
+        load A fifo wait
+        jif sel0 pause
+by:     set l0 8
+b:      bit A:sd
+        edge A ck 1 tmo @HALF
+        get A:sd
+        jlast l0 last
+        edge A ck 0 @HALF loop l0 b
+last:   push r0 tag=data
+        set l1 1
+        load A fifo wait
+        edge A ck 0 @HALF
+        jnot sel0 by
+pause:  tick @rs
+fin:    push imm=0 tag=show
+        jmp go

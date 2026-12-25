@@ -1,0 +1,58 @@
+; 3-wire SPI: one data wire for both directions, as on ADXL345 and LIS3DH motion sensors.
+; Mode 3: the clock rests high, data changes after the falling edge and is taken at the rising edge.
+; The first byte is {read, multiple, address[5:0]}. After a read command the controller lets go of the wire before the next falling edge.
+; A's queue: command byte, then for a write the data bytes, for a read any item per byte, then (2, 0) = end. B's queue: the bytes it answers.
+; Source: https://www.st.com/resource/en/datasheet/lis3dh.pdf (6.2.3) and https://www.analog.com/en/resources/app-notes/an-1077.html
+.name SPI 3-wire
+.param HALF = 15
+.pins cs sck sdio
+.guard cs sck
+.idle1 cs sck sdio
+.tag cmd 0
+.tag wdata 1
+.tag rdata 2
+.tag end 3
+        drv A cs 1
+        edge A sck 1 @HALF
+start:  sys frame
+        load A fifo wait
+        edge A cs 0 @HALF
+        set l0 8
+c:      edge A sck 0 @HALF
+        bit A:sdio
+        edge A sck 1 @HALF
+        get A:sdio
+        loop l0 c
+        push r0 tag=cmd
+        jr r0 0x80 0x80 turn
+wr:     load A fifo wait
+        set l0 8
+        choice A sck 0 cs @HALF
+        jmp w1
+        jmp done
+w:      edge A sck 0 @HALF
+w1:     bit A:sdio
+        edge A sck 1 @HALF
+        get A:sdio
+        loop l0 w
+        push r0 tag=wdata
+        jmp wr
+turn:   drv A sdio z @HALF/2    ; hold time, then the wire is free
+rd:     load A fifo wait
+        set l0 8
+        choice A sck 0 cs @HALF
+        jmp r1
+        jmp done
+r1:     load B fifo else=0xFF
+        jmp r2
+r:      edge A sck 0 @HALF
+r2:     bit B:sdio
+        edge A sck 1 @HALF
+        get B:sdio
+        loop l0 r
+        push r1 tag=rdata
+        jmp rd
+done:   drv B sdio z
+        drv A sdio z
+        push imm=0 tag=end
+        jmp start

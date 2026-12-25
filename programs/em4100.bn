@@ -1,0 +1,88 @@
+; EM4100 / EM4102 RFID tag (125 kHz access cards): 64 Manchester bits, sent again and again. The reader's demodulated signal, idle low.
+; 64 periods of 125 kHz per bit (512 us). Nine ones, ten rows of 4 bits with even parity, 4 bits column parity, a 0.
+; Source: https://www.mikrocontroller.net/attachment/116995/EM4102_Data_Sheet.pdf
+; A's queue: ten nibbles (value * 16), then the column parity (value * 16). The chip makes and checks the row parity.
+; Receivers: a level that lasts a whole bit is the border between a 0 and a 1. Then nine ones in a row, which cannot come up inside the data.
+.name EM4100
+.param BT = 512                 ; bit time in us
+.pins d
+.pre CLK/1000000-1
+.crc 1 1
+.line table=0x2121              ; 1 = low high, 0 = high low
+.time bt = BT
+.time b34 = BT*3/4
+.time b32 = BT*3/2
+.tag start 0                    ; nine ones
+.tag nibble 1
+.tag column 2                   ; column parity * 2
+.tag bad 3                      ; a row parity was wrong
+start:  sys frame line
+        jnot roleA hunt
+s:      jnot txne s
+        tick @b32               ; receivers must not take the pause for a bit
+        tick @b32
+        edge A d 1 @bt          ; a 0 in front
+        edge A d 0 @bt/2
+        tick @bt/2
+        jmp rep
+hunt:   edge A d 0
+        edge A d 1
+        jnot long@b34 hunt      ; half a bit
+        jif long@b32 hunt       ; a pause
+        tick @bt/2
+        set l0 8                ; I am in the middle of the first 1
+        jmp h
+rep:    load A imm=0xFF
+        set l0 9
+h:      bit A:d line=0
+        get A:d line=0 @bt/4
+        sys track=d             ; the edge in the middle of the bit sets the timer right
+        tick @bt/2
+        bit A:d line=1
+        get A:d line=1 last @bt/4
+        sys untrack
+        tick @bt/2
+        jif lerr start
+        jr r0 1 0 start
+        loop l0 h
+        push imm=0 tag=start
+        set l1 10
+row:    load A fifo wait
+        sys clr0
+        set crc 0
+        set l0 4
+b:      bit A:d line=0
+        get A:d line=0 @bt/4
+        sys track=d
+        tick @bt/2
+        bit A:d line=1
+        get A:d line=1 last fold @bt/4
+        sys untrack
+        tick @bt/2 loop l0 b
+        push r0 tag=nibble
+        bit A:d line=0 crc
+        get A:d line=0 crc @bt/4
+        sys track=d
+        tick @bt/2
+        bit A:d line=1 crc
+        get A:d line=1 last crc fold @bt/4
+        sys untrack
+        tick @bt/2
+        jif crcok ok
+        push imm=0 tag=bad
+ok:     loop l1 row
+        load A fifo wait
+        sys clr0
+        set l0 5
+c:      bit A:d line=0
+        get A:d line=0 @bt/4
+        sys track=d
+        tick @bt/2
+        bit A:d line=1
+        get A:d line=1 last @bt/4
+        sys untrack
+        tick @bt/2 loop l0 c
+        push r0 tag=column
+        jnot roleA rep          ; the tag starts again at once
+        jif txne rep
+        jmp start

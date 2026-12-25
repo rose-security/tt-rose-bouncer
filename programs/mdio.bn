@@ -9,7 +9,8 @@
 .tag wdata 2
 .tag rdata 3
         edge A mdc 0 @HALF
-start:  tick @HALF
+start:  sys frame
+        tick @HALF
         load A fifo wait
         tick @HALF
         set l0 32               ; preamble: 32 ones

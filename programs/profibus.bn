@@ -1,0 +1,108 @@
+; Profibus DP, the fieldbus of many factories: 9.6 kbit/s to 1.5 Mbit/s on RS-485, bytes with even parity and no gap inside a telegram. A = master, B = slave.
+; The first byte tells the kind of telegram: 0x10 without data, 0x68 with data (LE LE 0x68 DA SA FC data FCS), 0xDC token, 0xE5 short acknowledge. 0x16 ends the first two.
+; The line rests for 33 bits before the master talks and for at least 11 bits before the slave answers. After a token there is no answer.
+; The program makes and checks parity, the pauses, the end byte and the time limit for the answer. The host makes and checks the FCS (sum of DA to data).
+; A's queue: the bytes of a telegram, the last one with select 1. B's queue: the same for an answer; an empty queue means no answer.
+; https://en.wikipedia.org/wiki/Profibus , https://docs.rs/crate/profirust/latest/source/src/fdl/telegram.rs (telegrams) and
+; https://www.felser.ch/profibus-manual/zeitverhaeltnisse.html (times: answer after 11 bits, limit 300 bits at 1.5 Mbit/s)
+.name Profibus DP
+.param BAUD = 1500000
+.param PD = CLK * 300 // (BAUD * 65000) + 1      ; clock divider, so that 300 bits fit into 16 bits
+.pins d
+.idle1 d
+.crc 1 1                        ; parity
+.pre PD-1
+.time bt = CLK / BAUD / PD
+.time syn = 33 * CLK / BAUD / PD
+.timeout round(5 * CLK / BAUD / PD)
+.tag req 0
+.tag resp 1
+.tag end 2                      ; 1 = the telegram ended as it should
+.tag parity 3                   ; parity wrong
+.tag none 4                     ; no answer within 300 bits
+; L1 says where the time ran out: 1 in an answer, 2 in a request, 3 while waiting for the answer
+        jnot tmo start
+        jlast l1 aend
+        loop l1 more
+more:   jlast l1 rend
+        push imm=0 tag=none
+start:  sys frame clr1
+        set tmo round(5 * CLK / BAUD / PD)
+        set l1 2
+        load A fifo wait rev
+        edge A d 0 @syn
+        set l0 8
+        set crc 0
+f:      tick @bt
+        bit A:d
+        get A:d fold @bt/2
+        loop l0 f
+        push r0 tag=req rev
+        jrn r0 0xFF rev8(0xDC) par
+        get B:d                 ; r1 = 1: a token. (Its last bit is a 1, the line is still high)
+        jmp par
+ra:     set l0 8
+        set crc 0
+a:      tick @bt
+        bit A:d
+        get A:d fold @bt/2
+        loop l0 a
+        push r0 tag=req rev
+par:    tick @bt
+        bit A:d crc
+        get A:d fold @bt/2
+        jif crcok p1
+        push imm=0 tag=parity
+p1:     tick @bt
+        drv A d 1
+        tick keep @bt/2
+        jif sel0 last
+        load A fifo wait rev
+        edge A d 0 tmo @bt
+        jmp ra
+last:   edge ANY d 0 tmo        ; the sender waits for the silence like everybody else
+        jmp ra
+rend:   sys frame
+        jr r1 1 1 tok
+        jr r0 0xFF 0xD1 good    ; bits 1 to 7 of 0x16 and its parity bit
+        push imm=0 tag=end
+        set l1 3
+        set tmo round(295 * CLK / BAUD / PD)
+        edge ANY d 0 tmo        ; a slave does not answer that
+        jmp ans
+tok:    push imm=1 tag=end
+        jmp start
+good:   push imm=1 tag=end
+        set l1 3
+        set tmo round(295 * CLK / BAUD / PD)
+        edge B d 0 rdy tmo @syn/4
+ans:    set tmo round(5 * CLK / BAUD / PD)
+        set l1 1
+        load B fifo wait rev
+rb:     set l0 8
+        set crc 0
+b:      tick @bt
+        bit B:d
+        get B:d fold @bt/2
+        loop l0 b
+        push r1 tag=resp rev
+        tick @bt
+        bit B:d crc
+        get B:d fold @bt/2
+        jif crcok p2
+        push imm=0 tag=parity
+p2:     tick @bt
+        drv B d 1
+        tick keep @bt/2
+        jif sel0 lastb
+        load B fifo wait rev
+        edge B d 0 tmo @bt
+        jmp rb
+lastb:  edge ANY d 0 tmo
+        jmp rb
+aend:   jr r1 0xFF 0xD1 fine
+        jr r1 0xFF 0x4F fine    ; 0xE5
+        push imm=0 tag=end
+        jmp start
+fine:   push imm=1 tag=end
+        jmp start

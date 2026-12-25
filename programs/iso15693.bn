@@ -1,0 +1,103 @@
+; ISO 15693 reader to tag (13.56 MHz vicinity cards), 1 out of 4 coding: the place of a pause carries two bits. Field seen by the tag: high = on, low = pause.
+; Time unit: a slot of 9.44 us (128 periods of 13.56 MHz). A symbol is 8 slots with one pause of one slot: in slot 1, 3, 5 or 7 for 0, 1, 2 or 3.
+; Start of frame: pauses in slots 0 and 5 of 8. End of frame: a pause in slot 2 of 4. Least significant bits first. 26.48 kbit/s.
+; The last two bytes are a CRC: x^16 + x^12 + x^5 + 1, start value all ones, inverted. The chip checks it.
+; Sources: https://en.wikipedia.org/wiki/ISO/IEC_15693, https://github.com/RfidResearchGroup/proxmark3 (armsrc/iso15693.c, common/crc16.c)
+; A's queue: one item per two bits: value + 1 (1 to 4), the least significant pair of a byte first. 5 = end of the frame.
+.name ISO 15693
+.param CARRIER = 13560000
+.pins d
+.idle1 d
+.line table=0x1010 toggle       ; "no change" is a 0 (see below)
+.crc 16 0x1021
+.time s8 = CLK*1024/CARRIER
+.time s7 = CLK*896/CARRIER
+.time s6 = CLK*768/CARRIER
+.time s5 = CLK*640/CARRIER
+.tag start 0
+.tag data 1
+.tag ok 2                       ; end of the frame, 1 = the CRC is right
+start:  sys frame
+        set crc 0xFFFF0000
+        edge A d 0 rdy @s8
+h:      edge A d 1 @s8/8
+        edge A d 0 @s8/2
+        jnot long@s6/2 h        ; four slots between the two pauses of a start
+        jif long@s5 h
+        edge A d 1 keep @s8/8
+        tick @s6/2              ; T = 0 is the start of the first symbol
+        push imm=0 tag=start
+by:     set l0 4
+sym:    load A fifo wait
+        jnot roleA rx
+        sys leno
+        jlast l1 a0
+        loop l1 x1
+x1:     jlast l1 a1
+        loop l1 x2
+x2:     jlast l1 a2
+        loop l1 x3
+x3:     jlast l1 a3
+        edge A d 0 @s8/4        ; end of the frame
+        jmp eof
+a0:     edge A d 0 @s8/8
+        jmp v0
+a1:     edge A d 0 @s6/2
+        jmp v1
+a2:     edge A d 0 @s5
+        jmp v2
+a3:     edge A d 0 @s7
+        jmp v3
+rx:     edge A d 0              ; when does the pause come? Borders at 1.5, 2.5, 4 and 6 slots
+        jnot long@s6/4 v0
+        jnot long@s5/2 eof
+        jnot long@s8/2 v1
+        jnot long@s6 v2
+v3:     edge A d 1 keep @s8/8   ; T = 0 is the pause. The wire is high now: looking at it gives a 1
+        get A:d fold
+        get A:d fold
+        tick @s8/8
+        jmp nx
+v0:     edge A d 1 keep @s8/8
+        get A:d line=0          ; and "no change since the last look" gives a 0
+        get A:d line=0 last fold
+        get A:d line=0 last fold
+        tick @s7
+        jmp nx
+v1:     edge A d 1 keep @s8/8
+        get A:d fold
+        get A:d line=0
+        get A:d line=0 last fold
+        tick @s5
+        jmp nx
+v2:     edge A d 1 keep @s8/8
+        get A:d line=0
+        get A:d line=0 last fold
+        get A:d fold
+        tick @s6/2
+nx:     loop l0 sym
+        push r0 tag=data rev
+        jmp by
+eof:    edge A d 1 @s8/8
+        get A:d line=0          ; a right frame leaves 0x1D0F in the CRC: these 16 bits turn it into 0
+        get A:d line=0 last fold
+        get A:d line=0 last fold
+        get A:d line=0 last fold
+        get A:d fold
+        get A:d fold
+        get A:d fold
+        get A:d line=0 last fold
+        get A:d fold
+        get A:d line=0 last fold
+        get A:d line=0 last fold
+        get A:d line=0 last fold
+        get A:d line=0 last fold
+        get A:d fold
+        get A:d fold
+        get A:d fold
+        get A:d fold
+        jif crcok good
+        push imm=0 tag=ok
+        jmp start
+good:   push imm=1 tag=ok
+        jmp start

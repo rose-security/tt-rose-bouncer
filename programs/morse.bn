@@ -1,0 +1,51 @@
+; Morse code: dots, dashes and three kinds of pauses. High = key down, idle low.
+; A dash is as long as three dots. Pauses: one dot inside a letter, three between letters, seven between words. At 20 words per minute a dot is 60 ms.
+; Source: ITU-R M.1677-1, https://www.itu.int/rec/R-REC-M.1677-1-200910-I/en (60 ms = 1200 / words per minute, the word PARIS is 50 dots long)
+; A's queue: two bytes per letter: number of signs, then the signs from the left (0 = dot, 1 = dash). Select 1 on the second byte = the word ends here.
+; Everybody reports a letter as a 1 followed by its signs (S = 1000, O = 1111), so one byte says it all, up to 7 signs.
+.name Morse
+.param DOT = 60000              ; us
+.pins key
+.pre 255
+.time u = CLK/256*DOT/1000000
+.time u15 = CLK/256*DOT/1000000*3/2
+.time u3 = CLK/256*DOT/1000000*3
+.tag letter 0
+.tag word 1                     ; the word is over
+start:  sys frame
+        load A fifo wait
+        sys clr0
+        sys leno
+        load A fifo wait
+        edge A key 1
+        get A:key crc @u/2      ; the 1 in front of the signs (crc: A's byte stays as it is)
+        jmp e1
+e:      edge A key 1
+e1:     bit A:key @u            ; a dot ends here
+        get A:key @u15
+        jr r0 1 1 dash
+        tick @u15               ; T = 0 is now half a dot after the key went up
+        jmp gap
+dash:   edge A key 0 @u3
+        tick @u/2
+gap:    jif roleA own
+        sys track=key           ; the next sign, or silence?
+        tick @u
+        sys untrack
+        jnot long@u e
+        push r0 tag=letter
+        sys track=key
+        tick @u3
+        sys untrack
+        jnot long@u3 start      ; the next letter
+        push imm=0 tag=word
+        jmp start
+own:    tick @u/2 loop l1 e
+        push r0 tag=letter
+        tick @u
+        tick @u
+        jnot sel0 start
+        push imm=0 tag=word
+        tick @u3
+        tick @u
+        jmp start

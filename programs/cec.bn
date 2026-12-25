@@ -12,9 +12,10 @@
 .time sh = 4500/US                 ; 4.5 ms
 .tag data 0
 .tag ack 1                      ; 0 = acknowledged
+.timeout 10000/US all           ; 10 ms: the start bit is the longest one, 4.5 ms
 start:  sys frame
         load A fifo wait
-        edge A c 0 @bt
+        edge A c 0 @bt idle
         edge A c 1 keep @sl
         edge A c 0 @sh
 by:     set l0 8

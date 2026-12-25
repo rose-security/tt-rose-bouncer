@@ -1,0 +1,277 @@
+; LocalTalk (AppleTalk, 230.4 kbit/s): FM0 code, SDLC frames, A opens a dialogue, B answers.
+; FM0: the level changes at the start of every bit, and once more in the middle of a 0. After five ones a 0 is inserted.
+; Frame: sync pulse, two flags 0x7E, destination, source, type, data, CRC-16 (x16+x12+x5+1, preset ones, inverted), flag, 12 to 18 ones.
+; RTS (type 0x84) is answered with CTS (0x85) within 200 us, then the data frame follows; at least 400 us between dialogues.
+; Source: https://obsoletemadness.github.io/Inside-AppleTalk/books/inside-appletalk-second-edition/B-llap-access-control-algorithms.html
+; A's queue: bytes, then (1, 0) = end of frame, or (1, 0x80) = end of frame and an answer follows. The program makes the check sequence.
+; B's queue: for every frame it hears (1, 0) = say nothing, or (0, 0), the bytes of the answer, (1, 0). End 0 = good, 1 = wrong check sequence.
+.name LocalTalk
+.param BT = round(CLK/230400)
+.pins d
+.idle1 d
+.line table=0x1313 toggle lv=1 stuff=5 ones crcinv
+.crc 16 0x1021
+.time bt = BT
+.time b34 = BT*3/4
+.time b98 = BT*9/8
+.time gap = CLK/1000000*400     ; between two dialogues; an eighth of it is the silence after a frame
+.timeout CLK/1000000*300
+.tag adata 0
+.tag bdata 1
+.tag end 2
+start:  sys frame line release untrack event
+        jnot roleA hear
+        tick @gap
+aw:     jnot txne aw
+
+; ---- A sends
+atx:    edge A d 0 @gap/8       ; synchronisation pulse: 1.5 bits low, then 2 bits of silence
+        tick @bt
+        edge A d 1 @bt/2
+        drv A d z @bt/2
+        tick @bt
+        tick @bt
+        set l1 2                ; two flags
+af1:    load A imm=0x7E
+        set l0 8
+af:     bit A:d line=0 raw    ; T = 0 is the start of a bit
+        get A:d line=0
+        bit A:d line=1 raw @bt/2
+        get A:d line=1 raw last
+        tick @bt loop l0 af
+        loop l1 af1
+        set crc 0xFFFF0000
+        load A fifo wait rev
+aby:    set l0 8
+ab:     bit A:d line=0
+        get A:d line=0
+        bit A:d line=1 @bt/2
+        get A:d line=1 last fold
+        tick @bt loop l0 ab
+        push r0 tag=adata rev
+        load A fifo wait rev
+        jnot sel0 aby
+        sys leno
+        set l0 16
+ac:     bit A:d line=0 crc     ; check sequence
+        get A:d line=0
+        bit A:d line=1 crc @bt/2
+        get A:d line=1 last crc fold
+        tick @bt loop l0 ac
+        push r0h tag=adata rev
+        push r0 tag=adata rev
+        load A imm=0x7E
+        jnot due ag0
+        bit A:d line=0           ; a stuff bit can follow the last bit
+        get A:d line=0
+        bit A:d line=1 @bt/2
+        get A:d line=1 last
+        tick @bt
+ag0:    set l0 22               ; flag, then 14 ones: the queue register fills up with ones
+ag:     bit A:d line=0 raw
+        get A:d line=0
+        bit A:d line=1 raw @bt/2
+        get A:d line=1 raw last
+        tick @bt loop l0 ag
+        drv A d z
+        push imm=0 tag=end
+
+az:     sys track=d
+        tick @gap/8
+        jnot long@gap/8 az      ; wait for silence
+        jif roleB ans
+        jnot roleA start
+        jlast l1 aq             ; an answer follows
+        jmp start
+aq:     sys frame line release untrack
+        edge B d 0 tmo          ; no answer: back to address 0
+        jmp brx
+hear:   jnot x.d arx
+        jnot y.d brx            ; the middle: B's side fell first
+        jmp hear
+
+; ---- A is heard
+arx:    sys frame line
+ah:     edge A d 1
+        edge A d 0
+        jnot long@b34 ah      ; a level that lasted a whole bit: now I know where bits start
+        sys line clr0 clr1
+ax:     get A:d line=0 @bt/4
+        get A:d line=1 raw last @b34
+        jif lerr arx
+        sys track=d     ; follow the edge at the start of the next bit, not the one in the middle
+        tick @b98
+        sys untrack
+        jrn r0 0xFF 0x7E ax
+ak:     set l1 1                ; 1 = no byte since the flag
+        set crc 0xFFFF0000
+ay:     set l0 8
+ar:     get A:d line=0 @bt/4
+        get A:d line=1 last fold @b34
+        jif lerr a6
+        sys track=d
+        tick @b98
+        sys untrack
+        loop l0 ar
+        push r0 tag=adata rev
+        set l1 0
+        jmp ay
+; Six ones: the flag. A good frame and the flag up to here leave the CRC register at one fixed value; the next 16 steps bring it to 0.
+; The wire does not move now, that reads as a 0. With "crc" the CRC takes the inverted bit.
+a6:
+        get A:d line=0 raw last crc fold
+        get A:d line=0 raw last crc fold
+        get A:d line=0 raw last fold
+        get A:d line=0 raw last crc fold
+        get A:d line=0 raw last fold
+        get A:d line=0 raw last fold
+        get A:d line=0 raw last fold
+        get A:d line=0 raw last fold
+        get A:d line=0 raw last crc fold
+        get A:d line=0 raw last crc fold
+        get A:d line=0 raw last crc fold
+        get A:d line=0 raw last crc fold
+        get A:d line=0 raw last crc fold
+        get A:d line=0 raw last fold
+        get A:d line=0 raw last fold
+        get A:d line=0 raw last crc fold
+        sys track=d
+        tick @b98
+        sys untrack
+        get A:d line=0 @bt/4
+        get A:d line=1 raw last @b34
+        sys track=d frame
+        jlast l1 am
+        jif crcok aok
+        push imm=1 tag=end
+        jmp az
+aok:    push imm=0 tag=end
+        jmp az
+am:     tick @b98
+        sys untrack
+        jr r0 1 0 ak           ; one more flag
+        jmp arx
+
+ans:    sys frame line release untrack
+        load B fifo sel=1 else=0
+        jif sel0 start
+
+; ---- B sends
+btx:    edge B d 0 @gap/8       ; synchronisation pulse: 1.5 bits low, then 2 bits of silence
+        tick @bt
+        edge B d 1 @bt/2
+        drv B d z @bt/2
+        tick @bt
+        tick @bt
+        set l1 2                ; two flags
+bf1:    load B imm=0x7E
+        set l0 8
+bf:     bit B:d line=0 raw
+        get B:d line=0
+        bit B:d line=1 raw @bt/2
+        get B:d line=1 raw last
+        tick @bt loop l0 bf
+        loop l1 bf1
+        set crc 0xFFFF0000
+        load B fifo wait rev
+bby:    set l0 8
+bb:     bit B:d line=0
+        get B:d line=0
+        bit B:d line=1 @bt/2
+        get B:d line=1 last fold
+        tick @bt loop l0 bb
+        push r1 tag=bdata rev
+        load B fifo wait rev
+        jnot sel0 bby
+        sys leno
+        set l0 16
+bc:     bit B:d line=0 crc     ; check sequence
+        get B:d line=0
+        bit B:d line=1 crc @bt/2
+        get B:d line=1 last crc fold
+        tick @bt loop l0 bc
+        push r1h tag=bdata rev
+        push r1 tag=bdata rev
+        load B imm=0x7E
+        jnot due bg0
+        bit B:d line=0           ; a stuff bit can follow the last bit
+        get B:d line=0
+        bit B:d line=1 @bt/2
+        get B:d line=1 last
+        tick @bt
+bg0:    set l0 22               ; flag, then 14 ones: the queue register fills up with ones
+bg:     bit B:d line=0 raw
+        get B:d line=0
+        bit B:d line=1 raw @bt/2
+        get B:d line=1 raw last
+        tick @bt loop l0 bg
+        drv B d z
+        push imm=0 tag=end
+        jmp start
+
+; ---- B is heard
+brx:    sys frame line
+bh:     edge B d 1
+        edge B d 0
+        jnot long@b34 bh
+        sys line clr0 clr1
+bx:     get B:d line=0 @bt/4
+        get B:d line=1 raw last @b34
+        jif lerr brx
+        sys track=d
+        tick @b98
+        sys untrack
+        jrn r1 0xFF 0x7E bx
+bk:     set l1 1                ; 1 = no byte since the flag
+        set crc 0xFFFF0000
+by:     set l0 8
+br:     get B:d line=0 @bt/4
+        get B:d line=1 last fold @b34
+        jif lerr b6
+        sys track=d
+        tick @b98
+        sys untrack
+        loop l0 br
+        push r1 tag=bdata rev
+        set l1 0
+        jmp by
+b6:
+        get B:d line=0 raw last crc fold
+        get B:d line=0 raw last crc fold
+        get B:d line=0 raw last fold
+        get B:d line=0 raw last crc fold
+        get B:d line=0 raw last fold
+        get B:d line=0 raw last fold
+        get B:d line=0 raw last fold
+        get B:d line=0 raw last fold
+        get B:d line=0 raw last crc fold
+        get B:d line=0 raw last crc fold
+        get B:d line=0 raw last crc fold
+        get B:d line=0 raw last crc fold
+        get B:d line=0 raw last crc fold
+        get B:d line=0 raw last fold
+        get B:d line=0 raw last fold
+        get B:d line=0 raw last crc fold
+        sys track=d
+        tick @b98
+        sys untrack
+        get B:d line=0 @bt/4
+        get B:d line=1 raw last @b34
+        sys track=d frame
+        jlast l1 bm
+        jif crcok bok
+        push imm=1 tag=end
+        jmp bz
+bok:    push imm=0 tag=end
+        jmp bz
+bm:     tick @b98
+        sys untrack
+        jr r1 1 0 bk           ; one more flag
+        jmp brx
+
+bz:     sys track=d
+        tick @gap/8
+        jnot long@gap/8 bz
+        jnot roleA start
+        sys frame line release untrack
+        jmp aw

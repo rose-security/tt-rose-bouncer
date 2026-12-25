@@ -1,0 +1,92 @@
+; AS-Interface (sensors and actuators on a yellow two-wire cable), 167 kbit/s: Manchester code, master calls and slave answers.
+; d is the Manchester line of an AS-i line driver, high at rest. A bit lasts 6 us. 1 = low, high. 0 = high, low. On the cable every
+; edge becomes one pulse: falling = negative, rising = positive. So the first pulse is negative and the last one is positive.
+; Master call, 14 bits: 0, control bit, address (5), I4 I3 I2 I1 I0, even parity, 1. Slave answer, 7 bits: 0, I3 I2 I1 I0, even parity, 1.
+; Source: https://www.renesas.com/document/dst/sap5-datasheet (calls, pulses, parity, error checks)
+; Source: https://www.manualsdir.com/manuals/565828/lenze-e84dgfca.html?page=29 (pauses: 16 us before the answer, then 9 to 12 us)
+; A = master. A's queue, 2 items for every call: control bit, address, I4 (7 bits, left-aligned), then I3 I2 I1 I0 (4 bits, left-aligned).
+; B = slave. B's queue: the answers (4 bits, left-aligned). No item in the queue = no answer. With a rule for "call" (mask 0x3E)
+; B answers only its own address. error: 1 = parity or code wrong in a call, 2 = in an answer. none = nobody answered.
+.name AS-Interface
+.pins d
+.idle1 d
+.param H = CLK*3//1000000       ; half a bit
+.line table=0x2121
+.crc 1 1                        ; parity
+.time bt = CLK*6//1000000
+.time b34 = CLK*9//2000000
+.time gap = CLK*16//1000000     ; from the last edge to the next call: 3 us + pause of 10 us + 3 us
+.time pause = CLK*22//1000000   ; from the last edge to the answer: 3 us + pause of 16 us + 3 us
+.timeout CLK*66//1000000        ; an answer comes within 10 bit times
+.tag call 0
+.tag info 1
+.tag answer 2
+.tag none 3
+.tag error 4
+        jnot tmo start
+        push imm=0 tag=none
+start:  sys frame line clr0 clr1 release
+        set crch 0
+        sys track=d
+i:      tick keep @gap/2        ; 8 us without an edge: a pause
+        jnot long@gap/2 i
+        jnot x.d i
+        sys untrack
+        load A fifo wait
+        edge A d 0 @gap         ; middle of the start bit
+        tick @H
+        set l0 7
+b:      bit A:d line=0
+        get A:d line=0 @H/2
+        bit A:d line=1 @H
+        get A:d line=1 last fold @b34
+        tick @bt loop l0 b
+        push r0 tag=call
+        load A fifo wait
+        sys clr0
+        set l0 4
+c:      bit A:d line=0
+        get A:d line=0 @H/2
+        bit A:d line=1 @H
+        get A:d line=1 last fold @b34
+        tick @bt loop l0 c
+        push r0 tag=info
+        bit A:d line=0 crc
+        get A:d line=0 crc @H/2
+        bit A:d line=1 crc @H
+        get A:d line=1 last crc fold @b34
+        tick @bt
+        drv A d 0               ; end bit
+        get A:d @H/2
+        edge A d 1 @H
+        jif lerr e1
+        jr r0 1 1 e1
+        jnot crcok e1
+        drv A d z @H
+        edge B d 0 rdy tmo @pause
+        tick @H
+        load B fifo
+        set l0 4
+d:      bit B:d line=0
+        get B:d line=0 @H/2
+        bit B:d line=1 @H
+        get B:d line=1 last fold @b34
+        tick @bt loop l0 d
+        push r1 tag=answer
+        bit B:d line=0 crc
+        get B:d line=0 crc @H/2
+        bit B:d line=1 crc @H
+        get B:d line=1 last crc fold @b34
+        tick @bt
+        drv B d 0
+        get B:d @H/2
+        edge B d 1 @H
+        jif lerr e2
+        jr r1 1 1 e2
+        jnot crcok e2
+        drv B d z @H
+        jmp start
+e1:     push imm=1 tag=error
+        jmp start
+e2:     push imm=2 tag=error
+        jmp start

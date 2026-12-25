@@ -21,12 +21,15 @@ SB = (0x11, 0x22, 0x33, 0xC5); SA = (0xDE, 0xAD, 0x01, 0x80)
 sp = [x for m, s in zip(SA, SB) for x in (('mosi', m), ('miso', s))] + [('end', 0)]
 L('spi-mode0', 'spi', 60, sp, list(SA) + [(2, 0)], SB, params=dict(HALF=16), title='SPI mode 0', sigrok=('spi:clk={sck}:mosi={mosi}:miso={miso}:cs={cs}', 'spi=mosi-data:miso-data', tuple(hexes(SA + SB))))
 
-i2w = [('addr', 0xA0), ('reg', 0x10), ('data', 0x55), ('addr', 0xA1), ('rdata', 0x77), ('rdata', 0x3C), ('end', 0)]
-L('i2c', 'i2c', 700, i2w, [0xA0, 0x10, 0x55, (3, 0xFF), 0xA1, 0x00, 0xFF, (2, 0)], [0x77, 0x3C], rules={1: [('allow', 'addr', 0xA0, 0xFE)]}, rise=dict(sda=300, scl=300),
-  sigrok=('i2c:scl={scl}:sda={sda}', 'i2c', ('Address write: 50', 'Data write: 10', 'Data write: 55', 'Start repeat', 'Address read: 50', 'Data read: 77', 'Data read: 3C', 'NACK', 'Stop')))
+i2w = [('addr', 0xA0), ('reg', 0x10), ('data', 0x55), ('addr', 0xA1), ('rdata', 0x77), ('rdata', 0x2C), ('end', 0)]
+L('i2c', 'i2c', 700, i2w, [0xA0, 0x10, 0x55, (3, 0xFF), 0xA1, 0x00, 0xFF, (2, 0)], [0x77, 0x2C], rules={1: [('allow', 'addr', 0xA0, 0xFE)]}, rise=dict(sda=300, scl=300),
+  sigrok=('i2c:scl={scl}:sda={sda}', 'i2c', ('Address write: 50', 'Data write: 10', 'Data write: 55', 'Start repeat', 'Address read: 50', 'Data read: 77', 'Data read: 2C', 'NACK', 'Stop')))
+i2b = [0xA0, 0x10, 0x55, (2, 0), 0xA0, 0x11, 0x66, (2, 0), 0xA1, 0xFF, (2, 0), 0xA0, 0x12, (2, 0)]
+L('i2c-back-to-back', 'i2c', 900, [('addr', 0xA0), ('reg', 0x10), ('data', 0x55), ('end', 0), ('addr', 0xA0), ('reg', 0x11), ('data', 0x66), ('end', 0), ('addr', 0xA1), ('rdata', 0x77), ('end', 0), ('addr', 0xA0), ('reg', 0x12), ('end', 0)], i2b, [0x77], params=dict(FREE=3), rise=dict(sda=300, scl=300),
+  title='I2C, four transfers with the shortest legal pause (1.3 us)', sigrok=('i2c:scl={scl}:sda={sda}', 'i2c', ('Address write: 50', 'Data write: 10', 'Data write: 55', 'Stop', 'Address write: 50', 'Data write: 11', 'Data write: 66', 'Stop', 'Address read: 50', 'Data read: 77', 'Stop', 'Address write: 50', 'Data write: 12', 'Stop')))
 
 dm = [0x00, 0x11, 0x80, 0xFF]
-L('dmx512', 'break_uart', 900, [('break', 0)] + D(dm) + [('break', 0)] + D([0, 0x42]), [(1, 0)] + dm + [(1, 0), 0, 0x42], title='DMX512 stage lighting', params=dict(STOPS=2.5),
+L('dmx512', 'break_uart', 900, [('break', 0)] + D(dm) + [('break', 0)] + D([0x17, 0x42]), [(1, 0)] + dm + [(1, 0), 0x17, 0x42], title='DMX512 stage lighting', params=dict(STOPS=2.5),
   sigrok=('dmx512:dmx={d}', 'dmx512=data', tuple(f'{v} / {hex(v)}' for v in dm)) )
 def pid(i): return i | par(i & 0x17) << 6 | (par(i & 0x3A) ^ 1) << 7
 def lsum(b):
@@ -47,7 +50,7 @@ L('dali', 'dali', 60000, [('addr', 0x03), ('cmd', 0xA0), ('answer', 0xC5), ('add
 rgb = [0x12, 0x80, 0xFF, 0x00, 0x55, 0xAA]
 L('ws2812', 'pulse_bits', 450, D(rgb) + [('end', 0)], rgb + [(1, 0)], down=['d'], title='WS2812 LED strip', sigrok=('rgb_led_ws281x:din={d}', 'rgb_led_ws281x=rgb', ['#8012ff', '#5500aa']))
 ds = 1046 << 1; ds = ds << 4 | (ds ^ ds >> 4 ^ ds >> 8) & 15
-L('dshot600', 'pulse_bits', 200, D([ds >> 8, ds & 255]) + [('end', 0)], [ds >> 8, ds & 255, (1, 0)], down=['d'], title='DShot600 motor control', params=dict(T0H=37, T1H=75, PERIOD=100, RESET=2400))
+L('dshot600', 'pulse_bits', 200, D([ds >> 8, ds & 255]) + [('end', 0)], [ds >> 8, ds & 255, (1, 0)], down=['d'], title='DShot600 motor control', params=dict(T0H=625, T1H=1250, PERIOD=1667, RESET=40))
 wg = 0b1_00010010_0011010001010110_0
 L('wiegand26', 'two_wire_rz', 11000, D([wg >> 18, wg >> 10 & 255, wg >> 2 & 255]) + [('rest', wg & 3)], [wg >> 18, wg >> 10 & 255, wg >> 2 & 255, (wg & 3) << 6], title='Wiegand 26-bit door reader',
   sigrok=('wiegand:d0={p}:d1={n}', 'wiegand=bits', list(f'{wg:026b}')[:25]))   # the decoder prints a bit when the next one starts
@@ -69,6 +72,7 @@ L('mdio', 'mdio', 200, [('head', mh(1, 5, 0x12)[0]), ('reg', 5 << 5 | 0x12)] + D
   mh(1, 5, 0x12) + [0xBE, 0xEF] + mh(2, 5, 3), [0x12, 0x34], title='MDIO (Ethernet PHY)', params=dict(HALF=20), sigrok=('mdio:mdc={mdc}:mdio={mdio}', 'mdio=decode', ['WRITE: BEEF PHYAD: 05 REGAD: 18', 'READ:  1234 PHYAD: 05 REGAD: 03']))
 au = [0x12, 0x34, 0xAB, 0xCD, 0x80, 0x01, 0x7F, 0xFE]
 L('i2s', 'i2s', 90, [(('left', 'left', 'right', 'right')[i % 4], v) for i, v in enumerate(au)], au, title='I2S audio', sigrok=('i2s:sck={sck}:ws={ws}:sd={sd}', 'i2s=left:right', ['Left channel: 00001234', 'Right channel: 0000abcd', 'Left channel: 00008001', 'Right channel: 00007ffe']))
+L('ps2-command', 'ps2', 7500, [('command', 0xED), ('command', 0xF4), ('key', 0xFA)], [4000.0, 0xFA], [0xED, 0xF4], title='PS/2, the computer sends commands to the keyboard', rise=dict(clk=1000, dat=1000), step=50)
 L('ps2', 'ps2', 8000, [('key', 0x1C), ('key', 0xF0), ('key', 0x1C)], [0x1C, 0xF0, 0x1C], title='PS/2 keyboard and mouse', rise=dict(clk=1000, dat=1000), step=50, sigrok=('ps2:clk={clk}:data={dat}', 'ps2=word', ('Data: 1c',)))   # sigrok's decoder drops the start bit of the second key: only the first one is compared
 L('microwire', 'microwire', 120, [('head', 0x45), ('wdata', 0xCA), ('wdata', 0xFE), ('head', 0x85), ('rdata', 0x12), ('rdata', 0x34)], [0x45, 0xCA, 0xFE, 0x85], [0x12, 0x34], title='Microwire (93Cxx memory)', params=dict(HALF=30),
   sigrok=('microwire:cs={cs}:sk={sk}:si={di}:so={do},eeprom93xx:addresssize=6', 'eeprom93xx', ['Write word', 'Address: 0x0005', 'Data: 0xcafe', 'Read word', 'Address: 0x0005', 'Data: 0x1234']))
@@ -88,7 +92,7 @@ def crc16(b):
     return [c & 255, c >> 8]
 mq, mr = [0x11, 0x03, 0x00, 0x6B, 0x00, 0x02], [0x11, 0x03, 0x04, 0xAE, 0x41, 0x56, 0x52]
 L('modbus', 'modbus', 16000, D(mq + crc16(mq), 'req') + [('end', 1)] + D(mr + crc16(mr), 'resp') + [('end', 1)], mq + [(1, 0)], mr + [(1, 0)], step=100, title='Modbus RTU', sigrok=('uart:rx={d}:baudrate=19200,modbus:scchannel=RX:cschannel=RX', 'modbus', ('Function 3: Read Holding Registers', 'Start at address 0x6B / 30108', 'Read 2 units of data', 'CRC correct', 'Byte count: 4')))
-L('hdq', 'hdq', 12000, [('cmd', 0x08), ('rdata', 0x5A), ('cmd', 0x82), ('wdata', 0xC3)], [0x08, 0x82, 0xC3], [0x5A], step=100, rise=dict(d=1000), title='HDQ battery gauge')
+L('hdq', 'hdq', 12000, [('cmd', 0x08), ('rdata', 0x35), ('cmd', 0x82), ('wdata', 0xC5)], [0x08, 0x82, 0xC5], [0x35], step=100, rise=dict(d=1000), title='HDQ battery gauge')
 L('joybus', 'hdq', 330, [('cmd', 0x01)] + D([0x80, 0x10, 0x7F, 0xE0], 'rdata'), [0x01], [0x80, 0x10, 0x7F, 0xE0], rise=dict(d=100), title='Joybus (N64 / GameCube controller)',
   params=dict(UNIT=10000000, ONE=10, MID=20, ZERO=30, PER=40, BREAK=0, GAP=8, STOP=1, BBYTES=4, RW=0, LSB=0))
 sn = [9, 0, 5, 10, 15, 3, 12, 1]
@@ -114,13 +118,13 @@ L('usb-ls', 'usb_ls', 600, [r for i, p in enumerate(pk) for r in D(p, 'bdata' if
 L('cec', 'cec', 90000, [('data', 0x04), ('ack', 0), ('data', 0x82), ('ack', 0), ('data', 0x10), ('ack', 0)], [0x04, 0x82, (1, 0x10)], step=500, rise=dict(c=20000), title='HDMI CEC', norm={}, sigrok=('cec:cec={c}', 'cec', ('04:82:10', 'HDR: TV, Playback_1 | OPC: ACTIVE_SOURCE | OPS: 0x10 | R: ACK')))
 ir = [0x00, 0x55, 0xFF, 0xA3]
 L('irda', 'pulse_uart', 5000, D(ir), ir, step=100, title='IrDA SIR')
-L('knx', 'pulse_uart', 6500, D([0xBC, 0x11, 0x01, 0x08]), [0xBC, 0x11, 0x01, 0x08], params=dict(PULSE=2100, PARITY=1, STOP=3), step=100, title='KNX TP building bus')
+L('knx', 'pulse_uart', 6500, D([0xBC, 0x11, 0x01, 0x08]), [0xBC, 0x11, 0x01, 0x08], params=dict(PULSE=35, PARITY=1, STOP=3), step=100, title='KNX TP building bus')
 hd = [0xFF, 0x03, 0xFF, 0x7E, 0x1F]
 L('hdlc', 'hdlc', 130, D(hd) + [('end', 0)] + D([0xFC, 0xF8]) + [('end', 0)], hd + [(1, 0)] + [0xFC, 0xF8, (1, 0)], params=dict(HALF=30), title='HDLC / SDLC')
 sc = [0x48, 0, 0, 1, 0xAA]; sd = [0x08, 0, 0, 1, 0xAA]; s2 = [0x51, 0, 0, 0x10, 0]; s3 = [0x11, 0, 0, 9, 0]
 L('sdcard', 'sdcmd', 300, [r for c, d in ((sc, sd), (s2, s3)) for r in [('cmd', c[0])] + D(c[1:], 'arg') + [('crc', 1)] + D(d, 'resp') + [('crc', 1)]], sc + s2, sd + s3, params=dict(HALF=30), title='SD card command line',
   sigrok=('sdcard_sd:cmd={cmd}:clk={clk}', 'sdcard_sd', ('Command: SEND_IF_COND (8)', 'Argument: 0x000001aa', 'Argument: 0x00001000', 'Transmission: card')))
-vp = [0x48, 0x6B, 0x10, 0xF1, 0x00, 0xFF, 0x3C]
+vp = [0x48, 0x6B, 0x10, 0xF1, 0x00, 0xFF, 0xDD]
 L('j1850', 'j1850', 7000, D(vp) + [('end', 0)], vp + [(1, 0)], down=['d'], step=100, title='SAE J1850 VPW')
 L('autobaud', 'autobaud', 1200, D(M), M, params=dict(BAUD=115200), pparams=dict(BAUD=9600), title='UART with automatic speed', sigrok=('uart:rx={d}:baudrate=115200', 'uart=rx-data', hexes([0x55] + M)))
 L('tm1637', 'tm1637', 350, D([0x40]) + [('end', 0)] + D([0xC0, 0x3F, 0x06]) + [('end', 0)], [0x40, (2, 0), 0xC0, 0x3F, 0x06, (2, 0)], rise=dict(clk=200, dio=200), title='TM1637 display')
@@ -142,10 +146,14 @@ def pd(hdr, objs=()):
 g1 = pd(0x0161, ()); g2 = pd(0x1161, (0x0801912C,))
 L('usb-pd', 'usbpd', 2500, D(g1[:-1]) + [('last', 0)] + D(g2[:-1]) + [('last', 0)], g1 + g2, down=['cc'], title='USB Power Delivery (BMC)', sigrok=('usb_power_delivery:cc1={cc}', 'usb_power_delivery', ('SOP', 'H:0161', '(r2) SRC[0]: GOOD CRC', 'H:1161', 'EOP')))
 
-L('dcc', 'dcc', 26000, D([0x03, 0x3F, 0x3C]) + [('end', 0)] + D([0xFF, 0x00]) + [('end', 0)], [0x03, 0x3F, (1, 0x3C), 0xFF, (1, 0x00)], down=['d'], step=100, title='DCC model railway')
+L('dcc', 'dcc', 26000, D([0x03, 0x3F, 0x3C]) + [('end', 0)] + D([0xFF, 0x00, 0xFF]) + [('end', 0)], [0x03, 0x3F, (1, 0x3C), 0xFF, 0x00, (1, 0xFF)], down=['d'], step=100, title='DCC model railway')
 L('iso7816', 'iso7816', 5700, D([0x3B, 0x65, 0x00, 0xFF]), [0x3B, 0x65, 0x00, 0xFF], rise=dict(d=1000), step=50, title='ISO 7816 smart card (T = 0)', sigrok=('uart:rx={d}:baudrate=10752:parity=even:stop_bits=2.0', 'uart=rx-data', hexes([0x3B, 0x65, 0x00, 0xFF])))
 L('iso7816-error', 'iso7816', 3200, [('data', 0x3B), ('nack', 0), ('data', 0x3B), ('nack', 0)], [0x3B, 0x3B], params=dict(ODD=1), pparams=dict(ODD=0), rise=dict(d=1000), step=50, title='ISO 7816, wrong parity is answered with the error signal')
 def w16(v, t): return [(t + 'h', v >> 8), (t + 'l', v & 255)]
 cm, st = 5 << 11 | 1 << 10 | 3 << 5 | 2, 5 << 11; cr = 5 << 11 | 3 << 5 | 1
 L('mil1553', 'mil1553', 260, w16(cm, 'cmd') + w16(st, 'status') + w16(0x1234, 'bdata') + w16(0xFFFF, 'bdata') + w16(cr, 'cmd') + w16(0xA5C3, 'adata') + w16(st, 'status'),
   [cm >> 8, cm & 255, (1, 0), 80.0, cr >> 8, cr & 255, 0xA5, 0xC3, (1, 0)], [st >> 8, 0, 0x12, 0x34, 0xFF, 0xFF, (1, 0), st >> 8, 0, (1, 0)], down=['p', 'n'], alias=dict(statush='cmdh', statusl='cmdl', bdatah='adatah', bdatal='adatal'), title='MIL-STD-1553B')
+
+# More languages, one file per group. They use L, D, uart, hexes, par, crc8, crc16 ... from above. Each file has its own names.
+import glob as _g, os as _o
+for _f in sorted(_g.glob(_o.path.join(_o.path.dirname(_o.path.abspath(__file__)), 'lang_*.py'))): exec(compile(open(_f).read(), _f, 'exec'), dict(globals()))

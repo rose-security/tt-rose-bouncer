@@ -1,0 +1,41 @@
+; Spy-Bi-Wire: JTAG of the MSP430 on two wires. Every JTAG clock is three low pulses: TMS, TDI, then TDO.
+; In the first two the programmer sets the data wire while the clock is high, the chip takes it at the falling edge.
+; After the rising edge of the second pulse the programmer lets go. In the third pulse the chip drives the wire only while the clock is low.
+; The clock must not stay low for more than 7 us, so it waits high. More than 100 us low ends the connection.
+; A's queue: one byte for 4 JTAG clocks {tms, tdi, tms, tdi, ...}. B's queue: one byte for 4 JTAG clocks {0, tdo, 0, tdo, ...}.
+; Source: https://ti.com/lit/slau320 (2.2.3)
+.name Spy-Bi-Wire
+.param HALF = 20
+.pins tck tdio
+.idle1 tdio
+.tag in 0                       ; {tms, tdi} of 4 clocks
+.tag tdo 1                      ; tdo of 8 clocks
+        drv A tdio 1            ; high while the first clock comes: two-wire mode
+        edge A tck 0 @HALF
+        edge A tck 1 @HALF*2
+start:  sys frame
+        set l1 2
+g:      load A fifo wait
+        load B fifo else=0xFF
+        set l0 4
+        sys event
+b:      bit A:tdio @HALF/4
+        edge A tck 0 @HALF
+        get A:tdio
+        edge A tck 1 @HALF
+        bit A:tdio @HALF/4
+        edge A tck 0 @HALF
+        get A:tdio crc          ; crc: sample without moving the bytes on
+        edge A tck 1 @HALF
+        drv A tdio z @HALF/4
+        edge A tck 0 @HALF
+        bit B:tdio
+        get B:tdio @(HALF-3)    ; before the rising edge: then the chip lets go
+        edge A tck 1 @HALF
+        drv B tdio z
+        drv A tdio z @HALF/4    ; (the middle turns round here)
+        tick @HALF/2 loop l0 b
+        push r0 tag=in
+        loop l1 g
+        push r1 tag=tdo
+        jmp start

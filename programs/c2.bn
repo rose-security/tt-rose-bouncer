@@ -1,0 +1,92 @@
+; Silicon Labs C2: programming and debug port of small 8051 chips (EFM8, C8051F) on two wires, least significant bit first.
+; Every bit is one short low pulse on the clock (less than 5 us; 20 us or more is a reset). The bit is on the wire before the rising edge.
+; A frame: START pulse, 2 bits of instruction, then: address write: 8 bits; address read: 8 bits from the chip;
+; data write: 2 bits of length, 8 bits, then WAIT; data read: 2 bits of length, WAIT, then 8 bits from the chip; at last a STOP pulse without data.
+; WAIT: the chip sends zeros until it is ready, then a 1.
+; A's queue: instruction (0 read data, 1 write data, 2 read address, 3 write address), for a write the byte, (1, 0) = reset.
+; B's queue: the byte for each read; one item, any value, for each finished data write.
+; Source: https://raw.githubusercontent.com/torvalds/linux/v5.10/drivers/misc/c2port/core.c
+.name C2
+.param HALF = round(CLK/2000000)        ; 0.5 us
+.pins ck d
+.idle1 ck d
+.time rst = CLK * 25 / 1000000
+.time r20 = CLK * 20 / 1000000
+.tag address 0
+.tag status 1
+.tag wdata 2
+.tag rdata 3
+.tag reset 4
+        edge A ck 1 @HALF
+start:  sys frame
+        load A fifo wait rev
+        edge A ck 0 @HALF*4
+        jnot sel0 st
+        tick keep @rst          ; only A knows that this is a reset
+st:     edge A ck 1 @HALF
+        jif long@r20 reset
+        sys clr0
+        set l0 2
+i:      bit A:d @HALF/2
+        edge A ck 0 @HALF
+        edge A ck 1 @HALF
+        get A:d
+        loop l0 i
+        jr r0 3 3 aw
+        jr r0 3 1 ar
+        set l0 2                ; length 0 = one byte: the zeros behind the instruction
+l:      bit A:d @HALF/2
+        edge A ck 0 @HALF
+        edge A ck 1 @HALF
+        get A:d
+        loop l0 l
+        jr r0 8 0 dr
+aw:     load A fifo wait rev
+        set l1 1
+        jr r0 0xFF 3 aw1        ; an address
+        set l1 2
+aw1:    set l0 8
+a:      bit A:d @HALF/2
+        edge A ck 0 @HALF
+        edge A ck 1 @HALF
+        get A:d
+        loop l0 a
+        drv A d z @HALF/2
+        jlast l1 awe
+        push r0 tag=wdata rev
+        jmp wait
+awe:    push r0 tag=address rev
+        jmp stop
+dr:     set l1 1
+        drv A d z @HALF/2
+wait:   edge A ck 0 @HALF
+        drv B d 0
+        jnot roleB w1
+        jnot txne w1
+        load B fifo rev
+        drv B d 1
+w1:     edge A ck 1 @HALF
+        get B:d crc             ; crc: sample without moving B's byte
+        jr r1 1 0 wait
+        jlast l1 rd
+        jmp stop
+ar:     drv A d z @HALF/2
+        load B fifo else=0xFF rev
+        set l1 2
+rd:     set l0 8
+r:      edge A ck 0 @HALF
+        bit B:d
+        edge A ck 1 @HALF
+        get B:d
+        loop l0 r
+        jlast l1 rdd
+        push r1 tag=status rev
+        jmp stop
+rdd:    push r1 tag=rdata rev
+stop:   edge A ck 0 @HALF
+        drv B d z
+        edge A ck 1 @HALF
+        drv A d z               ; (the middle turns round here)
+        jmp start
+reset:  push imm=0 tag=reset
+        jmp start

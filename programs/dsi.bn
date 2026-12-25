@@ -1,0 +1,39 @@
+; DSI, the Digital Serial Interface for lamps (Tridonic; the forerunner of DALI). One wire, one direction: A is the controller, B the lamp.
+; A frame is one byte, the brightness 0..255, highest bit first, in Manchester code: 1 = high then low, 0 = low then high.
+; The wire rests low. Start bit = a 0 (low, high). Stop = four half bits low. 1200 half bits per second.
+; sigrok reads it with polarity=active-high.
+.name DSI
+.param BAUD = 1200              ; half bits per second
+.pins d
+.line table=0x1212              ; 1 = high then low
+.pre CLK/1000000-1              ; the timer counts microseconds
+.time half = 1000000 / BAUD
+.time quiet = 3 * T_half        ; receivers: low for so long = the frame is over
+.time rest = 2 * T_half         ; sender: the 4th stop half bit and the low half of the start bit
+.tag level 0
+wait:   edge A d 0              ; the wire rests low. Not `drv`: everybody waits for it
+        sys track=d             ; from here on every edge restarts the timer
+        tick @quiet             ; ends early if the wire moves
+        jnot long@quiet wait    ; it moved: we are in the middle of somebody's frame
+start:  sys frame line
+        load A fifo wait
+        edge A d 1 @rest        ; middle of the start bit
+        tick @half
+        set l0 8
+b:      bit A:d line=0          ; first half
+        get B:d crc @half/4     ; its level already says what the bit is. An early look, for the middle: r1 (`crc`: does not use up the bit)
+        jlast l0 early
+half1:  get A:d line=0 @half/2
+        tick @half              ; first the tick, then the bit: only a tick ends when an edge comes early
+        bit A:d line=1          ; second half
+        get A:d line=1 last @half/2
+        tick @half loop l0 b
+        edge A d 0              ; stop
+        tick @quiet
+        jnot long@quiet wait    ; the wire moved: that was not a DSI frame (DALI has 16 bits)
+        jif lerr start          ; not a valid code: no report
+        push r0 tag=level
+        jmp start
+early:  jif roleB half1         ; B's own look at B:d is not the wire
+        push r1 tag=level check ; forbidden: the middle cuts the wire in the last bit, so the lamp gets no valid code
+        jmp half1

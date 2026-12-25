@@ -2,6 +2,7 @@
 import os, random, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'sim'))
 from board import *
+import board
 import t_gate
 bad = 0
 def check(name, got, want):
@@ -11,7 +12,7 @@ L = lambda v: v if isinstance(v, list) else [v]
 
 def memory(seed):
     r = random.Random(seed); b = Board(); c = b.chip(60, seed); mem = {}; err = []
-    regs = {0: 0xF3, 1: 0xFFFFF, 2: 0xFFFFF, 3: 0xFFFF, 8: 0x3FFFFF, 9: 0x3FFFFF, 10: 0x3FFFFF, 11: 0x3FFFFF}      # register: the bits that exist
+    regs = {0: 0xF7, 1: 0xFFFFF, 2: 0xFFFFF, 3: 0xFFFF, 8: 0x3FFFFF, 9: 0x3FFFFF, 10: 0x3FFFFF, 11: 0x3FFFFF}      # register: the bits that exist
     for k in range(4):                                                              # power-up values and full programs
         w = [r.getrandbits(32) for _ in range(256)]; c.write(0, k << 8, *w); mem.update({(0, k << 8 | i): v for i, v in enumerate(w)})
         mem.update({(1, k << 8 | i): 0 for i in regs})
@@ -40,6 +41,19 @@ def queues():
     c.write(1, 4, *range(1, 9)); check('eight single bytes fit', c.status(0)['tx'], 8); c.write(1, 4, 9); check('the ninth is ignored', c.status(0)['tx'], 8)
     c.write(1, 7, 0); check('flush', c.status(0)['tx'], 0); c.write(1, 4, 1 << 31 | 0x12 << 16 | 0x34, 0x56, 1 << 31 | 0x78 << 16 | 0x9A); check('two bytes per word', c.status(0)['tx'], 5)
 
+def slow_answer():
+    """sck at the limit (clock / 8) and an answer that reaches the host late: long wires, a slow pin, a level shifter"""
+    b = Board(); c = b.chip(60, 9); rnd = random.Random(4); v = [rnd.getrandbits(32) for _ in range(6)]; c.write(0, 0, *v); st = c.period / 4000; hist = []      # steps of a quarter clock, in ns
+    pin = {x: 1 << b.net(f'h0_{x}') for x in ('cs', 'sck', 'mosi')}; val = [pin['cs']]
+    def ext(x, y): val[0] = val[0] & ~pin[x] | (pin[x] if y else 0); board._l.bs_ext(b.h, sum(pin.values()), val[0])
+    def run(n):
+        for _ in range(n): b.run(us=st / 1000); hist.append(b['h0_miso'])
+    for late in (0, 20, 40):
+        n = int(late / st + .999); r = 0; ext('cs', 0); run(16)
+        for x in (0).to_bytes(2, 'big') + bytes(25):
+            for i in range(7, -1, -1): ext('mosi', x >> i & 1); run(16); r = r << 1 | hist[-1 - n]; ext('sck', 1); run(16); ext('sck', 0)
+        run(16); ext('cs', 1); run(16); check(f'clock / 8, the answer {late} ns late', [r >> 32 * i & 0xFFFFFFFF for i in range(5, -1, -1)], v)
+
 def gate():
     g = t_gate.Rig(3); c = g.c; allow = sum(1 << x for x in t_gate.SAFE); c.write(2, 3, 0); c.write(2, 4, *[allow >> 32 * i & 0xFFFFFFFF for i in range(7, -1, -1)]); c.write(2, 3, 1)
     check('allow map written in one burst', (g.xfer([0x9F], 3), g.xfer([0x06]), g.xfer([0xC7]), g.f.log), (t_gate.Flash.ID, [], [], ['wren']))
@@ -50,4 +64,4 @@ def gate():
 
 if __name__ == '__main__':
     for s in range(1, 1 + int(sys.argv[1]) if len(sys.argv) > 1 else 5): memory(s)
-    queues(); gate(); print(f'failures: {bad}'); sys.exit(bad > 0)
+    queues(); slow_answer(); gate(); print(f'failures: {bad}'); sys.exit(bad > 0)

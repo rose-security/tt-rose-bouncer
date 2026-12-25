@@ -1,0 +1,27 @@
+; Game Boy link cable: both consoles swap one byte, most significant bit first. The one with the clock is the master.
+; The clock rests high. Both sides put out a bit at the falling edge and take one at the rising edge. 8192 bits per second.
+; There is no select wire: a byte is just 8 clocks. A slave whose program is late still sends something, here 0xFF (as with no cable).
+; A's queue: bytes. B's queue: the bytes for the other direction.
+; Source: https://dhole.github.io/post/gameboy_serial_1 and https://gbdev.io/pandocs/Serial_Data_Transfer_(Link_Cable).html
+.name Game Boy link
+.param RATE = 8192
+.pins sc so si
+.idle1 sc
+.time h = CLK / RATE / 2
+.tag master 0
+.tag slave 1
+        edge A sc 1 @h
+start:  sys frame
+        load A fifo wait
+        edge A sc 0 @h
+        load B fifo else=0xFF   ; the slave's byte is taken at the first falling edge
+        set l0 8
+        jmp b1
+b:      edge A sc 0 @h
+b1:     bit A:so B:si
+        edge A sc 1 @h
+        get A:so B:si
+        loop l0 b
+        push r0 tag=master
+        push r1 tag=slave
+        jmp start

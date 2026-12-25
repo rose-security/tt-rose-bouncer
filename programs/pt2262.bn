@@ -1,0 +1,50 @@
+; PT2262 remote control encoder (433 MHz sockets, garage doors): 12 tri-state digits, then a sync. Demodulated signal, idle low.
+; a = one period of the encoder's oscillator. A digit is two pulses of 16 a: short (4 a high, 12 a low) or long (12 a high, 4 a low).
+; 0 = short short, 1 = long long, f (pin left open) = short long. Long short does not exist. Sync: 4 a high, 124 a low.
+; Source: PT2262 data sheet, https://www.mikrocontroller.net/attachment/599366/HX2262.pdf
+; A's queue: 3 bytes per code word, two bits per digit: 00 = 0, 11 = 1, 01 = f. Everybody reports the same, then the sync.
+.name PT2262
+.param ALPHA = 88               ; us: 4 a = 0.35 ms
+.pins d
+.pre CLK/1000000-1
+.time u = ALPHA * 4
+.time u2 = ALPHA * 8
+.time gap = ALPHA * 124
+.time u3 = ALPHA * 12
+.tag digits 0
+.tag sync 1
+.tag bad 2                      ; long short: not a digit
+.timeout ALPHA * 24 all         ; no part of a digit is longer than 12 alpha
+start:  sys frame
+        jnot roleA hunt
+        load A fifo wait
+        edge A d 1 @gap idle
+        jmp go
+hunt:   edge A d 0 idle
+        edge A d 1 idle         ; the first pulse after a long pause
+        jnot long@gap/2 hunt
+go:     set l1 3
+by:     set l0 4
+b:      bit A:d @u              ; T = 0 is the rising edge. A short pulse falls here
+        get A:d @u2
+        edge A d 0 @u3
+        edge A d 1 @u
+        bit A:d @u              ; the second pulse of the digit
+        get A:d @u2
+        edge A d 0 @u3
+        edge A d 1 @u
+        jr r0 3 2 err
+        loop l0 b
+        push r0 tag=digits
+        jlast l1 end
+        load A fifo wait
+        loop l1 by
+end:    edge A d 0 @u           ; sync pulse
+        sys track=d
+        tick @gap/2             ; silence, or an edge that should not be there
+        sys untrack
+        jnot long@gap/2 err
+        push imm=0 tag=sync
+        jmp start
+err:    push imm=0 tag=bad
+        jmp start

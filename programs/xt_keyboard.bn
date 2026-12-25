@@ -1,0 +1,38 @@
+; IBM PC/XT keyboard: a start bit 1, then 8 bits, least significant first, no parity. The keyboard makes the clock.
+; The data is taken at the falling clock edge. The original IBM keyboard sends one more start bit 0 in front (10 clocks), copies do not (9 clocks).
+; This receiver understands both. After every byte the computer holds the data wire low until its program has read the byte.
+; A is the keyboard, B the computer. A's queue: scan codes. B's queue: any item = "I have read the byte".
+; Source: https://github-wiki-see.page/m/mcaple/tmk_keyboard/wiki/IBM-PC-XT-Keyboard-Protocol
+.name XT keyboard
+.param IBM = 1                  ; 1: with the start bit 0
+.pins clk dat
+.od clk dat
+.idle1 clk dat
+.time h = CLK * 35 / 1000000    ; clock low for 25 to 50 us
+.time cts = CLK * 90 / 1000000  ; 60 to 120 us between "ready" and the first clock
+.tag key 0
+.timeout CLK / 2000 all         ; half a millisecond
+start:  sys frame
+        load A fifo wait rev
+        drv A dat (1-IBM)
+        sys event
+        edge A clk 0 @cts idle
+        get A:dat crc           ; crc: sample without moving A's byte
+        jr r0 1 1 st
+        edge A clk 1 @h
+        drv A dat 1 @h/4
+        edge A clk 0 @h
+st:     set l0 8
+b:      edge A clk 1 @h
+        bit A:dat @h/4
+        edge A clk 0 @h
+        get A:dat
+        loop l0 b
+        push r0 tag=key rev
+        edge A clk 1 @h
+        edge A dat 1 keep @h/4
+        edge B dat 1 keep
+        edge B dat 0 @h/2       ; the computer is busy
+        load B fifo wait
+        edge B dat 1 @h idle
+        jmp start

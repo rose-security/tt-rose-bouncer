@@ -1,0 +1,76 @@
+; SCCB, the control bus of OmniVision cameras: looks like I2C, but nobody has to acknowledge and there is no repeated start.
+; Everything goes in phases of 9 bits. After a byte from the controller the 9th bit means nothing: the controller lets go of the wire and does not look.
+; After a byte from the camera the controller sends a 1 as the 9th bit.
+; Write: device, register, value, stop. Read: device, register, stop, then device + 1, value, stop.
+; Only the controller drives the clock. One clock takes at least 10 us.
+; A's queue: device, register, value, (2, 0) = stop; reading: device + 1, (2, 0). B's queue: the values.
+; Source: https://ic.unicamp.br/~rodolfo/Cursos/mc613/2024s1/SCCB-specification.pdf
+.name SCCB
+.param HALF = round(CLK/190000)         ; 5.3 us
+.param NINTH = 0                ; what the camera does in the 9th bit after a byte from the controller: 0 = pull low, 1 = nothing
+.pins sioc siod
+.od siod
+.idle1 sioc siod
+.time h = HALF
+.tag device 0
+.tag register 1
+.tag value 2
+.tag rvalue 3
+.tag end 4
+        edge A sioc 1 @h
+start:  sys frame
+        load A fifo wait
+        edge A siod 0 @h
+        edge A sioc 0 @h
+        set l1 3                ; 3 = device, 2 = register, 1 = value
+        jmp p
+next:   load A fifo wait
+p:      set l0 8
+        bit A:siod @h/2
+        sys event
+        edge A sioc 1 @h/2
+        get A:siod
+        choice A sioc 0 siod @h
+        jmp b1
+        jmp stop
+        jmp start
+b:      bit A:siod @h/2
+        edge A sioc 1 @h
+        get A:siod
+        edge A sioc 0 @h
+b1:     loop l0 b
+        jlast l1 val
+        loop l1 x
+x:      jlast l1 reg
+        push r0 tag=device
+        jr r0 1 1 rd0
+        jmp nine
+reg:    push r0 tag=register
+        jmp nine
+val:    push r0 tag=value
+nine:   load B imm=0xFF*NINTH
+        drv A siod z @h/4
+        bit B:siod @h/2
+        edge A sioc 1 @h
+        edge A sioc 0 @h
+        drv B siod z @h/4
+        jmp next
+rd0:    load B imm=0xFF*NINTH
+        drv A siod z @h/4
+        bit B:siod @h/2
+        edge A sioc 1 @h
+        edge A sioc 0 @h
+        load B fifo else=0xFF
+        set l0 8
+r:      bit B:siod @h/4
+        edge A sioc 1 @h
+        get B:siod
+        edge A sioc 0 @h loop l0 r
+        push r1 tag=rvalue
+        drv B siod z @h/4
+        drv A siod 1 @h/2
+        edge A sioc 1 @h
+        edge A sioc 0 @h
+        jmp next
+stop:   push imm=0 tag=end
+        jmp start

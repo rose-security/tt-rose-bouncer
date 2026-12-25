@@ -1,0 +1,81 @@
+; Bidirectional DShot (drone motor controllers): an inverted DShot command, then the controller answers with the motor speed on the same wire.
+; Idle high. Command: 16 bits, each starts with a falling edge: 1 = 3/4 of the bit low, 0 = 3/8. 11 bits throttle, 1 bit, then 4 bits check: the inverse of the
+; XOR of the three nibbles before. After 30 us B answers at 5/4 of the bit rate: a 0, then 20 bits, a 1 changes the level and a 0 does not.
+; These 20 bits are 16 bits (3 bits exponent, 9 bits value, 4 bits check) in groups of 4 coded as 5 (GCR). The hosts do the GCR code.
+; Source: https://brushlesswhoop.com/dshot-and-bidirectional-dshot/
+; A's queue: two bytes per command: 8 bits, 4 bits (left aligned). The chip makes and checks the check. B's queue: three bytes per answer: 8, 8, 4 bits.
+.name Bidirectional DShot
+.param RATE = 600000            ; DShot600. DShot300 = 300000
+.pins d
+.idle1 d
+.crc 4 1
+.time wait = CLK/1000000*30
+.timeout CLK/1000000*45
+.tag cmd 0                      ; first 8 bits
+.tag cmd2 1                     ; last 4 bits and the check
+.tag bad 2                      ; wrong check: no answer
+.tag answer 3
+.tag silence 4
+        jnot tmo start
+        sys frame
+        push imm=0 tag=silence
+start:  set ltab 0x0101         ; command: 1 = low, 0 = high
+        set lcfg 0x20           ; the check is inverted
+        load A fifo wait
+        set crc 0
+        set l0 8
+        edge A d 0 @wait
+        jmp a1
+a:      edge A d 0 @(CLK/RATE)
+a1:     bit A:d line=0 @(CLK/RATE*3/8)
+        get A:d line=0 last fold @(CLK/RATE*9/16)
+        edge A d 1 keep @(CLK/RATE*3/4)
+        loop l0 a
+        push r0 tag=cmd
+        load A fifo wait
+        set l0 4
+b:      edge A d 0 @(CLK/RATE)
+        bit A:d line=0 @(CLK/RATE*3/8)
+        get A:d line=0 last fold @(CLK/RATE*9/16)
+        edge A d 1 keep @(CLK/RATE*3/4)
+        loop l0 b
+        set l0 4
+c:      edge A d 0 @(CLK/RATE)
+        bit A:d line=0 crc @(CLK/RATE*3/8)
+        get A:d line=0 last crc fold @(CLK/RATE*9/16)
+        edge A d 1 keep @(CLK/RATE*3/4)
+        loop l0 c
+        push r0 tag=cmd2
+        tick @(CLK/RATE)
+        drv A d z
+        jif crcok ok
+        push imm=0 tag=bad
+        jmp start
+ok:     set ltab 0x1010         ; answer: 1 = the level changes
+        set lcfg 0x10
+        edge B d 0 rdy tmo @wait
+        load B fifo wait
+        sys clr1
+        get B:d line=0 @(CLK/RATE*2/5)
+        sys track=d             ; the edges keep the receivers' timers right
+        set l1 2
+d1:     set l0 8
+d:      tick @(CLK/RATE*4/5)
+        bit B:d line=0
+        get B:d line=0 last @(CLK/RATE*2/5)
+        loop l0 d
+        push r1 tag=answer
+        load B fifo wait
+        loop l1 d1
+        sys clr1
+        set l0 4
+e:      tick @(CLK/RATE*4/5)
+        bit B:d line=0
+        get B:d line=0 last @(CLK/RATE*2/5)
+        loop l0 e
+        push r1 tag=answer
+        sys untrack
+        drv B d 1 @(CLK/RATE*4/5)
+        tick @(CLK/RATE*8/5)
+        drv B d z
+        jmp start

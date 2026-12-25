@@ -14,7 +14,8 @@
 .tag addr 0
 .tag cmd 1
 .tag answer 2
-start:  load A fifo wait
+start:  sys frame
+        load A fifo wait
         edge A d 0 @gap         ; start bit = 1
         edge A d 1 @h
         tick @h

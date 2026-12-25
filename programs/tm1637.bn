@@ -8,7 +8,8 @@
 .tag data 0
 .tag nack 1
 .tag end 2
-start:  load A fifo wait rev
+start:  sys frame
+        load A fifo wait rev
         edge A dio 0 @HALF
         edge A clk 0 @HALF
 by:     set l0 8

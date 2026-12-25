@@ -1,0 +1,102 @@
+; EnDat 2.1 / 2.2 position encoder (Heidenhain): a 6-bit mode command goes to the encoder, the position comes back on the same data wire, with a CRC-5.
+; The clock rests high. The first falling edge freezes the position. After two clocks come the 6 mode bits, most significant first, then two clocks to turn round.
+; The encoder keeps the wire low until it is ready. Then: start bit 1, error bit F1 (after an EnDat 2.2 command also F2), position (least significant bit first), CRC.
+; Data changes after the rising clock edge and is taken at the falling edge.
+; The CRC has the polynomial x^5 + x^3 + x + 1, starts with ones, covers the error bits and the position and is sent inverted, most significant bit first.
+; Only the two commands that ask for a position: 000111 (EnDat 2.1) and 111000 (EnDat 2.2, no additional data).
+; A's queue: mode << 2. B's queue: error bits (left-aligned), BYTES bytes of the position, low byte first, then its last REST bits.
+; Source: https://www.heidenhain.us/addl-materials/enews/stories_1012/EnDat.pdf and https://www.nxp.com.cn/docs/en/application-note/AN15149.pdf
+.name EnDat 2.2
+.param HALF = 30
+.param BYTES = 3                ; position: 8 * BYTES + REST bits
+.param REST = 1
+.pins clk dat
+.idle1 clk
+.crc 5 0x0B
+.line crcinv
+.time tm = CLK * 20 / 1000000   ; 10 to 30 us
+.tag mode 0
+.tag flags 1
+.tag pos 2
+.tag rest 3                     ; the last bits of the position, left-aligned
+.tag crc 4                      ; 1 = correct
+.timeout CLK * 40 / 1000000 all ; the encoder gives up after 30 us without a clock at the latest
+        drv B dat 0
+        edge A clk 1 @HALF
+start:  sys frame
+        load A fifo wait
+        edge A clk 0 @tm idle
+        drv B dat z
+        drv A dat z             ; (the middle turns round here)
+        edge A clk 1 @HALF
+        edge A clk 0 @HALF
+        set l0 6
+        sys clr0 clr1
+m:      edge A clk 1 @HALF
+        bit A:dat
+        edge A clk 0 @HALF
+        get A:dat
+        loop l0 m
+        push r0 tag=mode
+        edge A clk 1 @HALF
+        drv A dat z
+        edge A clk 0 @HALF
+        edge A clk 1 @HALF
+        drv B dat 0
+        edge A clk 0 @HALF
+        set l1 2
+s:      edge A clk 1 @HALF
+        jnot roleB s1
+        jnot txne s1            ; still calculating
+        jlast l1 s2
+        load B fifo             ; the error bits are here. Start when the position is here too
+        set l1 1
+        jmp s1
+s2:     drv B dat 1
+s1:     edge A clk 0 @HALF
+        get B:dat crc           ; crc: sample without moving B's byte
+        jr r1 1 0 s
+        set crc 0xF8000000
+        sys clr1
+        set l0 1
+        jr r0 0x3F 0x07 f
+        set l0 2
+f:      edge A clk 1 @HALF
+        bit B:dat
+        edge A clk 0 @HALF
+        get B:dat fold
+        loop l0 f
+        push r1 tag=flags
+        set l1 BYTES
+by:     load B fifo else=0 rev
+        set l0 8
+b:      edge A clk 1 @HALF
+        bit B:dat
+        edge A clk 0 @HALF
+        get B:dat fold
+        loop l0 b
+        push r1 tag=pos rev
+        loop l1 by
+        load B fifo else=0 rev
+        sys clr1
+        set l0 REST
+r:      edge A clk 1 @HALF
+        bit B:dat
+        edge A clk 0 @HALF
+        get B:dat fold
+        loop l0 r
+        push r1 tag=rest rev
+        set l0 5
+c:      edge A clk 1 @HALF
+        bit B:dat crc
+        edge A clk 0 @HALF
+        get B:dat crc fold
+        loop l0 c
+        edge A clk 1 @HALF
+        drv B dat 1
+        drv B dat 0 @tm
+        jif crcok ok
+        push imm=0 tag=crc
+        jmp start
+ok:     push imm=1 tag=crc
+        jmp start

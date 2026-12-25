@@ -19,7 +19,8 @@ rx:     drv A a z               ; (the middle: pass both wires on)
         drv A b z
         tick @8
         jif x.a on
-s00:    jif x.a u10
+s00:    sys frame
+        jif x.a u10
         jnot x.b s00
         push imm=0 tag=down
         jmp s01

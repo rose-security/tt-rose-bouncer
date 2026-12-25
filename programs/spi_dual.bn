@@ -1,0 +1,77 @@
+; Dual I/O flash read (command 0xBB): the command goes out on one wire, then address, mode bits and data use two wires at once.
+; SPI mode 0. After the command every clock carries two bits: the higher one on io1, the lower one on io0.
+; 12 clocks of address and 4 clocks of mode bits come from the controller, then the flash drives both wires.
+; If mode bits [5:4] are 10, the next transfer starts with the address: the command stays 0xBB (continuous read).
+; A's queue: 0xBB, 3 address bytes, mode byte, any item per data byte, (2, 0) = end.
+; B's queue: data bytes, and one more: a flash always puts out the next byte before it can see the end.
+; Source: https://www.pjrc.com/teensy/W25Q128FV.pdf (fast read dual I/O)
+.name SPI dual I/O
+.param HALF = 15
+.pins cs sck io0 io1
+.guard cs sck
+.idle1 cs io0 io1
+.tag cmd 0
+.tag addr 1
+.tag mode 2
+.tag data 3
+.tag end 4
+        set l1 2                ; also after a broken frame: the next one starts with a command
+        drv A cs 1
+        edge A sck 0 @HALF
+start:  sys frame
+        load A fifo wait
+        edge A cs 0 @(HALF*2)
+        jlast l1 adr            ; continuous read: no command
+        set l0 8
+c:      bit A:io0
+        edge A sck 1 @HALF
+        get A:io0
+        edge A sck 0 @HALF loop l0 c
+        push r0 tag=cmd
+        jr r0 0xFF 0xBB dio
+        jnot roleA start        ; other commands do not use two wires: wait for the next frame. The middle cuts this one off (.guard)
+dio:    load A fifo wait
+adr:    set l1 4                ; 3 address bytes and the mode byte
+ab:     set l0 4
+a:      bit A:io1
+        get B:io1 @2            ; only moves A's byte on by one bit
+        bit A:io0
+        edge A sck 1 @HALF
+        get A:io1 crc           ; crc: sample without moving the byte
+        get A:io0
+        jlast l0 al
+        edge A sck 0 @HALF loop l0 a
+al:     jlast l1 md
+        push r0 tag=addr
+        load A fifo wait
+        edge A sck 0 @HALF loop l1 ab
+md:     push r0 tag=mode
+        jr r0 0x30 0x20 md1     ; L1 = 1 stays: the next transfer has no command
+        set l1 2
+md1:    drv A io0 z @HALF/2     ; free both wires before the falling edge
+        drv A io1 z
+        edge A sck 0 @HALF
+rb:     load A fifo wait
+        load B fifo else=0xFF
+        set l0 4
+        bit B:io1
+        get A:io1 @2            ; moves B's byte on
+        bit B:io0
+        choice A sck 1 cs @HALF
+        jmp d1
+        jmp done
+d:      bit B:io1
+        get A:io1 @2
+        bit B:io0
+        edge A sck 1 @HALF
+d1:     get B:io1 crc
+        get B:io0
+        edge A sck 0 @HALF loop l0 d
+        push r1 tag=data
+        jmp rb
+done:   drv B io0 z
+        drv B io1 z
+        drv A io0 z             ; (the middle turns round here)
+        drv A io1 z
+        push imm=0 tag=end
+        jmp start

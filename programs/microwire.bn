@@ -3,18 +3,23 @@
 .name Microwire
 .param HALF = 15
 .pins cs sk di do
+.guard cs sk
 .tag head 0
 .tag wdata 1
 .tag rdata 2
         drv A sk 0
         drv A di 0
         edge A cs 0 @HALF
-start:  tick @(HALF*4)
+start:  jnot roleA s1
+        tick @(HALF*4)          ; the pause between two frames: only the sender has to keep it
+s1:     sys frame
         load A fifo wait
         edge A cs 1 @HALF
         drv A di 1              ; start bit
-        edge A sk 1 @HALF
+st:     edge A sk 1 @HALF
+        get A:di crc            ; crc: sample without moving A's byte
         edge A sk 0 @HALF
+        jr r0 1 0 st            ; a memory does not count zeros in front of the start bit
         set l0 8
 h:      bit A:di
         edge A sk 1 @HALF

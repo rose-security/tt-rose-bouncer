@@ -1,0 +1,77 @@
+; Maerklin-Motorola (digital model trains): pulse lengths, 18 bits = 9 trits, every packet twice. A = control unit, B = decoder.
+; A bit lasts 208 us, in 8 parts of 26 us. It starts high: 1 = 7 parts high and 1 low, 0 = 1 part high and 7 low. Solenoid and function
+; decoders use the same code at twice the speed (UNIT = 13). Two bits are a trit: 00 = low, 11 = high, 10 = open.
+; Packet: 4 trits address, 1 trit function, 4 trits data. The two copies are 1.25 ms apart, the next packet follows after 1.7 ms or more.
+; Source: https://github.com/Mebus/srcpd-mebus/blob/master/src/ddl.c and ddl_maerklin.c (pauses, bits per trit, order of the trits)
+; Source: https://github.com/cpfair/marklin-motorola-decoder/blob/master/decoder.ino (pulse lengths, two equal copies)
+; A's queue: the 18 bits once, in 3 items (8, 8 and 2 bits, left-aligned). The program sends the second copy out of the CRC register:
+; with the polynomial x18 + 1 that register just keeps the last 18 bits. At the receiver it is 0 after two equal copies.
+; Report: address (4 trits), data (function and 3 trits), last (2 bits), end: 0 = both copies equal, 1 = different or wrong code.
+.name Maerklin-Motorola
+.param UNIT = 26                ; us
+.pins d
+.pre CLK//1000000*UNIT//10-1    ; the timer counts tenths of a part: 80 for a bit
+.line table=0x3131              ; one bit in three pieces: high, the bit, low
+.crc 18 1
+.time quiet = 567               ; 1.475 ms: longer than the pause between two copies, shorter than between two packets
+.time pause = 561               ; a bit and 1.25 ms
+.tag address 0
+.tag data 1
+.tag last 2
+.tag end 3
+start:  sys frame line clr0 event
+        set crc 0
+        edge ANY d 0 keep
+        sys track=d
+i:      tick @quiet
+        jnot long@quiet i
+        jif x.d i
+        sys untrack
+        load A fifo wait
+        tick @100               ; 1.7 ms after the last bit
+        set l0 8
+a:      edge A d 1 @80
+        get A:d line=0 @5
+        bit A:d line=1 @10
+        get A:d line=1 @40
+        bit A:d line=2 @70
+        get A:d line=2 last fold @75
+        loop l0 a
+        push r0 tag=address
+        load A fifo wait
+        set l0 8
+b:      edge A d 1 @80
+        get A:d line=0 @5
+        bit A:d line=1 @10
+        get A:d line=1 @40
+        bit A:d line=2 @70
+        get A:d line=2 last fold @75
+        loop l0 b
+        push r0 tag=data
+        load A fifo wait
+        sys clr0
+        set l0 2
+c:      edge A d 1 @80
+        get A:d line=0 @5
+        bit A:d line=1 @10
+        get A:d line=1 @40
+        bit A:d line=2 @70
+        get A:d line=2 last fold @75
+        loop l0 c
+        push r0 tag=last
+        set l0 18               ; ---- second copy
+        edge A d 1 @pause
+        jmp e
+d:      edge A d 1 @80
+e:      get A:d line=0 crc @5
+        bit A:d line=1 crc @10
+        get A:d line=1 crc @40
+        bit A:d line=2 crc @70
+        get A:d line=2 last fold crc @75
+        loop l0 d
+        jif lerr bad
+        jnot crcok bad
+        push imm=0 tag=end
+        jmp start
+bad:    push imm=1 tag=end
+        jmp start

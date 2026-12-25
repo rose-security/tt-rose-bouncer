@@ -1,0 +1,78 @@
+; ISO 14443A reader to card (MIFARE, NFC, 13.56 MHz), 106 kbit/s modified Miller code. Field seen by the card: high = on, low = pause.
+; A bit is 128 periods of 13.56 MHz (9.44 us), here four quarters. 1 = pause in the third quarter. 0 = pause in the first quarter, but no pause after a 1.
+; Frame: a 0 to start, bytes least significant bit first, each with odd parity, a 0 to end, then a bit without a pause. That is not a legal 0 after a 0,
+; so everybody sees the end. A short frame (REQA, WUPA) has 7 bits and no parity. The pause is a quarter bit here (2.36 us).
+; Sources: https://git.gnumonks.org/cgit/openpcd/plain/firmware/src/picc/decoder_miller.c, https://notes.generalzero.org/Hardware/RFID/Protocols/ISO14443.html,
+; https://en.wikipedia.org/wiki/ISO/IEC_14443
+; A's queue: a short frame is one item with select 1. Other frames: the bytes, then (1, 0). CRC_A is up to the host, the chip makes and checks the parity.
+.name ISO 14443A
+.param CARRIER = 13560000
+.pins d
+.idle1 d
+.line table=0xBFBE
+.crc 1 1
+.time bt = CLK*128/CARRIER
+.time b34 = CLK*96/CARRIER
+.time b38 = CLK*48/CARRIER
+.tag data 0
+.tag short 1                    ; the byte before this was a short frame
+.tag end 2
+.tag parity 3                   ; wrong parity
+start:  sys frame line
+        load A fifo wait rev
+        edge A d 0 @bt          ; start
+        edge A d 1 @bt/4
+        tick @b34
+by:     set l0 8
+        set crc 0x80000000      ; odd parity
+b:      bit A:d line=0
+        get A:d line=0 @bt/8
+        jif x.d b1
+        edge A d 1 @bt/4        ; the end of a pause sets the timers right
+        jmp b2
+b1:     tick @bt/4
+b2:     get A:d line=1 @bt/8
+        bit A:d line=2 @bt/4
+        get A:d line=2 @b38
+        jif x.d b3
+        edge A d 1 @bt/2
+        jmp b4
+b3:     tick @bt/2
+b4:     get A:d line=3 last fold @bt/8
+        tick @bt/4
+        jif lerr end
+        loop l0 b
+        push r0 tag=data rev
+        jif sel0 as
+        bit A:d line=0 crc
+        get A:d line=0 crc @bt/8
+        jif x.d c1
+        edge A d 1 @bt/4
+        jmp c2
+c1:     tick @bt/4
+c2:     get A:d line=1 crc @bt/8
+        bit A:d line=2 crc @bt/4
+        get A:d line=2 crc @b38
+        jif x.d c3
+        edge A d 1 @bt/2
+        jmp c4
+c3:     tick @bt/2
+c4:     get A:d line=3 last crc fold @bt/8
+        tick @bt/4
+        jif lerr short
+        jif crcok ok
+        push imm=0 tag=parity
+ok:     load A fifo wait rev
+        jnot sel0 by
+        load A imm=0            ; A: the 0 at the end, then no pauses
+        bit A:d line=0
+        drv A d 1 @bt/4
+        tick @bt
+        tick @bt
+end:    push imm=0 tag=end
+        tick @bt
+        jmp start
+as:     tick @bt
+short:  push imm=0 tag=short
+        tick @bt
+        jmp start

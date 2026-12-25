@@ -39,7 +39,8 @@ r2:     edge ANY dq 1
         jmp next
 pa:     push r1 tag=byte rev
         jmp next
-reset:  drv B dq 0 @30          ; "I am here"
+reset:  sys frame
+        drv B dq 0 @30          ; "I am here"
         get B:dq @70
         drv B dq z @130
         jr r1 1 1 none

@@ -1,0 +1,83 @@
+; I2C memory with a 16-bit address (24C32 to 24C512): control byte, address high, address low, then data.
+; After a write the memory is busy for some ms and does not acknowledge its control byte. The controller asks again and again until it does.
+; A random read writes the address, then makes a repeated start and sends the control byte with the read bit.
+; The controller acknowledges every byte it reads but the last one.
+; A's queue: control byte, address, data, (2, 0) = stop, (3, 0xFF) = repeated start; reading: 0x00 per byte, 0xFF for the last byte.
+; B's queue: one item per control byte, 0x00 = acknowledge, 0xFF or nothing = busy; then the bytes to read.
+; Source: https://www.onsemi.com/download/data-sheet/pdf/cat24c256-d.pdf
+.name I2C EEPROM
+.pins sda scl
+.od sda scl
+.idle1 sda scl
+.time lo = CLK * 14 / 10000000  ; 400 kHz: at least 1.3 us low ...
+.time hi = CLK * 11 / 10000000  ; ... and 0.6 us high
+.tag control 0
+.tag addr 1
+.tag data 2
+.tag rdata 3
+.tag busy 4
+.tag end 5
+start:  sys frame
+        load A fifo wait
+        edge A sda 0 @lo        ; START
+again:  edge A scl 0 @hi
+        set l0 8
+c:      bit A:sda @lo/4
+        edge A scl 1 @lo
+        get A:sda
+        edge A scl 0 @hi loop l0 c
+        push r0 tag=control
+        load B fifo else=0xFF
+        bit B:sda @8
+        edge A scl 1 @lo
+        get B:sda
+        edge A scl 0 @hi
+        set l1 3                ; two address bytes, then data
+        jr r1 1 0 ack
+        push imm=0 tag=busy
+        jmp wr
+ack:    jr r0 1 1 rd
+wr:     load A fifo wait
+        set l0 8
+        bit A:sda @lo/4
+        sys event               ; the load may have waited: count the setup time from here
+        edge A scl 1 @lo
+        get A:sda
+        choice A scl 0 sda @hi
+        jmp w1                  ; the clock fell: this was a data bit
+        jmp stop
+        jmp again0
+w:      bit A:sda @lo/4
+        edge A scl 1 @lo
+        get A:sda
+        edge A scl 0 @hi
+w1:     loop l0 w
+        jlast l1 wd
+        push r0 tag=addr
+        loop l1 wa
+wd:     push r0 tag=data
+wa:     load B imm=0
+        bit B:sda @8
+        edge A scl 1 @lo
+        get B:sda
+        edge A scl 0 @hi
+        jmp wr
+rd:     load B fifo else=0xFF
+        set l0 8
+r:      bit B:sda @8
+        edge A scl 1 @lo
+        get B:sda
+        edge A scl 0 @hi loop l0 r
+        push r1 tag=rdata
+        load A fifo wait
+        bit A:sda @lo/4
+        sys event
+        edge A scl 1 @lo
+        get A:sda
+        edge A scl 0 @hi
+        jr r0 1 0 rd
+        jmp wr                  ; after the last byte only stop or repeated start can follow
+again0: load A fifo wait
+        jmp again
+stop:   push imm=0 tag=end
+        jmp start

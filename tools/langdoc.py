@@ -8,11 +8,18 @@ def about(p):
         if not l.startswith(';'): break
         c.append(l[1:].strip())
     return re.split(r'(?<=[a-z0-9)])[.:] ', ' '.join(c))[0].rstrip('.')
+noise = json.load(open(H + '/test/noise.json'))
+def after(k):
+    v = noise.get(k, [])
+    if not v or any(x[2] != 'at once' for x in v if x[1] == 0): return '-'          # this setup cannot simply be repeated
+    return 'by itself' if all(x[2] in ('at once', 'second try') for x in v) else 'restart'
 o = ['# What it speaks', '', f'{len(r)} tested setups from {len({x["prog"] for x in r.values()})} programs. Made by `tools/langdoc.py` from the last full run of `test/run.py`.', '',
      '- **One bus:** three chips on the same wires (A, B and a listener), clocks up to 1 % apart. All three must report the same.',
      '- **Middle:** five chips. The one in the middle joins two separate wires and passes everything on. All five must report the same.',
-     '- **sigrok:** the free logic analyser software, written by other people, reads the wires and must get the same message.',
-     '- **Words:** program size. The memory of one core holds 256.', '', '| Setup | Program | Words | One bus | Middle | sigrok decoder |', '|---|---|---|---|---|---|']
-for k, x in r.items(): o.append(f"| {x['title'] if x['title'] != k else k.upper() if len(k) < 5 else k} | [{x['prog']}.bn](../programs/{x['prog']}.bn) | {x['words']} | {x['one']} | {x['middle']} | {x['sigrok'] or 'none exists or not used'} |")
+     '- **Read from outside by:** if all our chips had the same mistake, they would still understand each other. So somebody else has to read the wires too: a decoder of the free logic analyser software sigrok, written by other people, or our own independent reader (`test/lang_*.py`), written from the published format without using our programs.',
+     '- **After noise:** `test/noise.py` damages a transfer with random spikes. *By itself:* the next transfer or the one after it is right again, in all runs. *Restart:* in some runs the host had to start the cores again, for example because the language does not say how long a silence may be. *-:* this setup cannot simply be repeated.',
+     '- **Words:** program size. The memory of one core holds 256.', '', '| Setup | Program | Words | One bus | Middle | After noise | Read from outside by |', '|---|---|---|---|---|---|---|']
+for k, x in r.items(): o.append(f"| {x['title'] if x['title'] != k else k.upper() if len(k) < 5 else k} | [{x['prog']}.bn](../programs/{x['prog']}.bn) | {x['words']} | {x['one']} | {x['middle']} | {after(k)} | {'sigrok: ' + x['sigrok'] if x['sigrok'] else 'own reader' if x['own'] else 'nobody'} |")
+o += ['', '## Not a program: Ethernet', '', '100 Mbit/s (RMII) and 10 Mbit/s (10BASE-T) have their own block, see [SPEC.md](SPEC.md), section 11. Tested by `sim/eth.cpp`.']
 o += ['', '## The programs', '', '| Program | About |', '|---|---|'] + [f"| [{p}.bn](../programs/{p}.bn) | {about(p)} |" for p in sorted({x['prog'] for x in r.values()})]
-open(H + '/docs/LANGUAGES.md', 'w').write('\n'.join(o) + '\n'); print(len(r), 'setups,', len({x['prog'] for x in r.values()}), 'programs,', sum(1 for x in r.values() if x['sigrok']), 'read by sigrok')
+open(H + '/docs/LANGUAGES.md', 'w').write('\n'.join(o) + '\n'); print(len(r), 'setups,', len({x['prog'] for x in r.values()}), 'programs,', sum(1 for x in r.values() if x['sigrok']), 'read by sigrok,', sum(1 for x in r.values() if x['own'] and not x['sigrok']), 'by an own reader')

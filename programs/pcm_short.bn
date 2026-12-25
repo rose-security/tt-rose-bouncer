@@ -1,0 +1,45 @@
+; PCM telephone audio with short frame sync: one word in both directions, 8000 times per second (voice codecs, GSM modules).
+; The sync pulse is high for exactly one falling clock edge. The first bit, the most significant one, starts at the next rising edge.
+; Data changes after the rising clock edge and is taken at the falling edge: the opposite of I2S and TDM. After the word the codec lets go of its wire.
+; The clock runs on between the words. A receiver looks for the sync pulse in front of every word.
+; A drives clock, sync and "out"; B drives "in". Queues: high byte, low byte per word. An empty A queue makes the clock wait.
+; Source: https://mm.digikey.com/Volume0/opasdata/d220001/medias/docus/2575/W681513 Rev2005.pdf (7.4.2)
+.name PCM short frame
+.param HALF = round(CLK/8000/32/2)      ; 256 kHz: 32 clocks per frame
+.param BYTES = 2                        ; 1 = companded, 2 = linear
+.param IDLE = 31 - 8 * BYTES            ; clocks between a word and the next sync pulse
+.pins clk sync out in
+.time h = HALF
+.tag out 0
+.tag in 1
+        drv A sync 0
+        edge A clk 0 @h
+word:   sys frame
+        load A fifo wait
+        edge A clk 1 @h
+        drv A sync 1
+        edge A clk 0 @h
+        jif roleA w
+find:   jif x.sync w
+        edge A clk 1
+        edge A clk 0
+        jmp find
+w:      set l1 BYTES
+by:     load B fifo else=0
+        set l0 8
+b:      edge A clk 1 @h
+        drv A sync 0
+        bit A:out B:in
+        edge A clk 0 @h
+        get A:out B:in
+        loop l0 b
+        push r0 tag=out
+        push r1 tag=in
+        jlast l1 idle
+        load A fifo wait
+        loop l1 by
+idle:   set l0 IDLE
+i:      edge A clk 1 @h
+        drv B in z
+        edge A clk 0 @h loop l0 i
+        jmp word

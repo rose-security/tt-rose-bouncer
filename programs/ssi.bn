@@ -6,13 +6,15 @@
 .param REST = 5
 .pins clk d
 .idle1 clk d
-.time mono = 1200               ; 20 us pause (monoflop time)
+.time mono = CLK / 1000000 * 20  ; pause (monoflop time)
 .tag data 0
 .tag rest 1
+.timeout CLK * 40 / 1000000 all ; the encoder gives up after 30 us without a clock at the latest
         drv A clk 1
         drv B d 1
-start:  load A fifo wait
-        edge A clk 0 @mono
+start:  sys frame
+        load A fifo wait
+        edge A clk 0 @mono idle
         load B fifo wait
         set l1 BYTES
 by:     set l0 8

@@ -11,11 +11,10 @@ module bn_host (
     output reg  [31:0] wdata,
     input  wire [31:0] rdata
 );
-  reg        sck_q, hdr, wr, rd1, rd2, inc, fresh, vld, vld2, p2, tw, nxt;
+  reg        sck_q, hdr, wr, rd1, rd2, inc, vld, vld2, p2, tw, nxt;
   reg [5:0]  n;
   reg [31:0] sh, so;
   wire rise = sck & ~sck_q & ~cs_n;
-  wire fall = ~sck & sck_q & ~cs_n;
   // FIFO-like registers keep their address
   wire hold = ((addr[14:12] == 3'd1) & (addr[3:1] == 3'b010)) |
               ((addr[14:12] == 3'd2) & ((addr[3:0] == 4'd4) | (addr[3:0] == 4'd7)));
@@ -25,7 +24,7 @@ module bn_host (
   assign miso = so[31];
   always @(posedge clk or negedge rst_n) begin
     if (!rst_n) begin
-      sck_q <= 1'b0; hdr <= 1'b1; wr <= 1'b0; rd1 <= 1'b0; rd2 <= 1'b0; inc <= 1'b0; fresh <= 1'b0; vld <= 1'b0; vld2 <= 1'b0; p2 <= 1'b0; tw <= 1'b0; nxt <= 1'b0; n <= 6'd0;
+      sck_q <= 1'b0; hdr <= 1'b1; wr <= 1'b0; rd1 <= 1'b0; rd2 <= 1'b0; inc <= 1'b0; vld <= 1'b0; vld2 <= 1'b0; p2 <= 1'b0; tw <= 1'b0; nxt <= 1'b0; n <= 6'd0;
       sh <= 32'd0; so <= 32'd0; we <= 1'b0; rp <= 1'b0; re <= 1'b0; addr <= 15'd0; wdata <= 32'd0;
     end else begin
       sck_q <= sck;
@@ -37,17 +36,14 @@ module bn_host (
       // bit 16 of a queue word says "valid". An item that arrives after this fetch must not be popped unseen.
       if (rd1) begin
         so <= isrx ? {rdata[16], 1'b0, rdata[13:0], 16'd0} : rdata;
-        vld <= rdata[16]; vld2 <= 1'b0; fresh <= 1'b1;
+        vld <= rdata[16]; vld2 <= 1'b0;
         if (isrx & ~addr[3]) begin rd2 <= 1'b1; addr[3] <= 1'b1; end   // now fetch the second record (register 13)
-      end else if (fall) begin
-        fresh <= 1'b0;
-        if (~fresh) so <= {so[30:0], 1'b0};
-      end
+      end else if (rise & ~hdr) so <= {so[30:0], 1'b0};               // the controller has just taken a bit: the next one is ready 5 clocks before it is needed
       if (rd2) begin so[15:0] <= {rdata[16], 1'b0, rdata[13:0]}; vld2 <= rdata[16]; addr[3] <= 1'b0; end
       if (p2) re <= 1'b1;                                             // the second pop
       if (tw) begin we <= 1'b1; wdata <= {16'd0, sh[15:0]}; end       // the second byte
       if (cs_n) begin
-        hdr <= 1'b1; n <= 6'd0; so <= 32'd0; fresh <= 1'b0;
+        hdr <= 1'b1; n <= 6'd0; so <= 32'd0;
       end else if (rise) begin
         sh <= {sh[30:0], mosi};
         n  <= n + 6'd1;

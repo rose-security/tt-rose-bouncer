@@ -7,7 +7,8 @@
 .tag in 0                       ; {tms, tdi} of 4 clocks
 .tag tdo 1                      ; tdo of 8 clocks
         edge A tck 0 @HALF
-start:  set l1 2
+start:  sys frame
+        set l1 2
 g:      load A fifo wait
         load B fifo else=0xFF
         set l0 4

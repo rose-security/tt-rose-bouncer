@@ -3,7 +3,12 @@
 .param HALF = 8
 .param CPOL = 0
 .pins cs sck mosi miso
+.guard cs sck
+.if CPOL
+.idle1 cs sck
+.else
 .idle1 cs
+.endif
 .tag mosi 0
 .tag miso 1
 .tag end 2

@@ -1,0 +1,162 @@
+; S/PDIF and AES3 digital audio: two subframes of 32 bits per sample in biphase mark code, with three preambles that break the code.
+; Every bit starts with an edge, a 1 has one more edge in the middle. In half bits after the first edge: preamble B (left, start of a block of 192 frames)
+; has edges at 0 3 4 5, M (left) at 0 3 6 7, W (right) at 0 3 5 6, eight half bits in all. Then 24 bits audio, least significant first, V, U, C, even parity.
+; Source: https://en.wikipedia.org/wiki/AES3
+; The half bit is a whole number of clocks: 48 kHz needs CLK = 61.44 MHz (10 clocks). With 60 MHz the sample rate is 46.9 kHz.
+; The host port cannot feed a sender at 48 kHz without gaps, and a gap inside a subframe breaks it: send at 32 kHz, listen up to 48 kHz.
+; A's queue: 4 bytes per subframe, left first: audio (3 bytes, low byte first), then V + 2 U + 4 C. Select 1 on the first byte = preamble B.
+.name S/PDIF
+.param FS = 48000
+.param UI = round(CLK/FS/128)   ; clocks per half bit
+.need UI >= 9
+.pins d
+.line table=0x3131 toggle
+.crc 1 1
+.tag data 0                      ; audio
+.tag left 1                     ; V U C parity of a left subframe (preamble M)
+.tag right 2                    ; the same, right (W)
+.tag block 3                    ; the same, left and the start of a block (B)
+.tag bad 4                      ; the parity was wrong
+.time isr = 0                   ; two flags: 0 = yes (T >= 0 is true), 65535 = no
+.time isb = 0
+        sys track=d             ; the edges set the receivers' timers right
+        set l1 2
+        jnot roleA quiet
+        load A fifo wait rev
+        sys event
+        bit A:d line=0 @2       ; edge 0 of the first preamble
+        get A:d line=0 @(UI//2)
+        jmp s1
+sf:     bit A:d line=0 @2       ; edge 0 of the preamble
+        get A:d line=0 @(UI//2)
+        jif long@isr f1         ; three half bits: time to report the last bits of the subframe before
+        jif long@isb f2
+        push r0 tag=left
+        jmp s0
+f1:     push r0 tag=right
+        jmp s0
+f2:     push r0 tag=block
+s0:     jif crcok s1
+        push imm=0 tag=bad
+s1:     sys frame
+        set crc 0
+        set k0 65535
+        set k1 65535
+        jnot roleA rx
+        jif sel0 pb
+        jlast l1 pw
+        tick @(UI*3)
+        bit A:d line=0 @2       ; edge 3
+        get A:d line=0 @(UI//2)
+        tick @(UI*3)
+        jmp tm
+pw:     tick @(UI*3)
+        bit A:d line=0 @2
+        get A:d line=0 @(UI//2)
+        tick @(UI*2)
+        jmp tw
+pb:     tick @(UI*3)
+        bit A:d line=0 @2
+        get A:d line=0 @(UI//2)
+        tick @UI
+        jmp tb
+quiet:  drv A d z               ; (the middle starts to pass on the signal)
+        set k0 65535
+        set k1 65535
+q:      jif x.d q1              ; silence: wait for the other level
+        edge A d 1
+        jmp rx
+q1:     edge A d 0
+rx:     tick @200               ; a level of three half bits
+        jif long@200 q
+        jnot long@(UI*5//2) rx
+        tick @(UI*4)            ; the next one tells which preamble it is
+        jnot long@(UI*3//2) tb
+        jnot long@(UI*5//2) tw
+tm:     bit A:d line=0 @2
+        get A:d line=0 @(UI//2)
+        tick @UI
+        bit A:d line=0 @2
+        get A:d line=0 @(UI//2)
+        set l0 7
+        tick @UI
+        jmp b1
+tb:     bit A:d line=0 @2
+        get A:d line=0 @(UI//2)
+        set k1 0
+        tick @UI
+        bit A:d line=0 @2
+        get A:d line=0 @(UI//2)
+        set l0 7
+        tick @(UI*3)
+        jmp b1
+tw:     bit A:d line=0 @2
+        get A:d line=0 @(UI//2)
+        set k0 0
+        tick @UI
+        bit A:d line=0 @2
+        get A:d line=0 @(UI//2)
+        set l0 7
+        set l1 3                ; the next subframe is a left one
+        tick @(UI*2)
+b1:     bit A:d line=0 @2
+        get A:d line=0 @(UI//2)
+        tick @UI
+        bit A:d line=1 @2
+        get A:d line=1 last fold @(UI//2)
+        tick @UI loop l0 b1
+        bit A:d line=0 @2
+        get A:d line=0 @(UI//2)
+        tick @UI
+        bit A:d line=1 @2
+        get A:d line=1 last fold @(UI//2)
+        push r0 tag=data rev
+        load A fifo wait rev
+        tick @UI
+        set l0 7
+b2:     bit A:d line=0 @2
+        get A:d line=0 @(UI//2)
+        tick @UI
+        bit A:d line=1 @2
+        get A:d line=1 last fold @(UI//2)
+        tick @UI loop l0 b2
+        bit A:d line=0 @2
+        get A:d line=0 @(UI//2)
+        tick @UI
+        bit A:d line=1 @2
+        get A:d line=1 last fold @(UI//2)
+        push r0 tag=data rev
+        load A fifo wait rev
+        tick @UI
+        set l0 7
+b3:     bit A:d line=0 @2
+        get A:d line=0 @(UI//2)
+        tick @UI
+        bit A:d line=1 @2
+        get A:d line=1 last fold @(UI//2)
+        tick @UI loop l0 b3
+        bit A:d line=0 @2
+        get A:d line=0 @(UI//2)
+        tick @UI
+        bit A:d line=1 @2
+        get A:d line=1 last fold @(UI//2)
+        push r0 tag=data rev
+        load A fifo wait rev
+        tick @UI
+        sys clr0
+        set l0 3
+b4:     bit A:d line=0 @2
+        get A:d line=0 @(UI//2)
+        tick @UI
+        bit A:d line=1 @2
+        get A:d line=1 last fold @(UI//2)
+        tick @UI loop l0 b4
+        bit A:d line=0 crc @2
+        get A:d line=0 crc @(UI//2)
+        tick @UI
+        bit A:d line=1 crc @2
+        get A:d line=1 last crc fold @(UI//2)
+        load A fifo wait rev
+        tick @UI
+        loop l1 sf
+        jmp sf

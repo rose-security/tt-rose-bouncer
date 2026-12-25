@@ -1,0 +1,44 @@
+; 9-bit SPI of small displays (ILI9341, ST7735: "3-line serial interface"): a data/command bit goes in front of every byte.
+; The first bit is 0 for a command, 1 for a parameter or pixel data, then 8 bits, most significant first.
+; The display takes the bits at the rising clock edge. Select may stay low for many words. There is no data/command wire.
+; A's queue: (0, command), (1, data), (2, 0) = end.
+; Source: https://cdn-shop.adafruit.com/datasheets/ILI9341.pdf (7.1.8, 3-line serial interface)
+.name LCD 9-bit SPI
+.param HALF = 12                ; the middle needs this many clocks from one word to the next
+.pins cs scl sda
+.guard cs scl
+.idle1 cs
+.tag command 0
+.tag data 1
+.tag end 2
+        drv A cs 1
+        edge A scl 0 @HALF
+start:  sys frame
+        load A fifo wait
+        edge A cs 0 @HALF
+        jmp w
+next:   load A fifo wait
+w:      drv A sda 0
+        jnot sel0 w1
+        drv A sda 1             ; D/C = 1: data
+w1:     sys event
+        choice A scl 1 cs @HALF
+        jmp dc
+        jmp done
+dc:     set l1 1                ; 1 = command, 2 = data
+        get A:sda crc           ; crc: sample without moving A's byte
+        jr r0 1 0 w2
+        set l1 2
+w2:     edge A scl 0 @HALF
+        set l0 8
+b:      bit A:sda
+        edge A scl 1 @HALF
+        get A:sda
+        edge A scl 0 @HALF loop l0 b
+        jlast l1 cm
+        push r0 tag=data
+        jmp next
+cm:     push r0 tag=command
+        jmp next
+done:   push imm=0 tag=end
+        jmp start

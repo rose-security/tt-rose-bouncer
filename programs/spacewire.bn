@@ -1,0 +1,120 @@
+; SpaceWire data-strobe link (space probes), 10 Mbit/s, one direction: parity, control characters, automatic NULLs. A talks, B hears.
+; d carries the bits. s changes whenever d does not, so exactly one of the two wires changes at every bit. Both start at 0.
+; Data character, 10 bits: parity, 0, 8 bits lowest first. Control character, 4 bits: parity, 1, 2 bits: 00 = FCT (flow control),
+; 10 = EOP (end of packet), 01 = EEP (end with an error), 11 = ESC. NULL = ESC + FCT, sent all the time between characters.
+; ESC + a data character = time code. Parity is odd and covers the bits of the character before, itself and the bit after it.
+; A link starts at 10 Mbit/s, 2 Mbit/s is the lowest legal rate. No edge for about 850 ns means disconnected.
+; Source: https://ecss.nl/wp-content/uploads/2019/05/ECSS-E-ST-50-12C-Rev.1(15May2019).pdf (5.4.3 to 5.4.10)
+; A real link has a second pair of wires for the other direction: use a second core for it. The host computer counts the FCTs.
+; Receivers know the rate, take the bits from d and follow its edges. A wrong bit on d is found by the parity.
+; A's queue: data bytes. With select 1: 0x80 = FCT, 0x81 = EOP, 0x82 = EEP, 0x83 = ESC (push ESC and its time code in one go).
+; Report: data, time (time code), ctl (4 = FCT, 6 = EOP, 5 = EEP), error (parity, or the link stopped). NULLs are not reported.
+.name SpaceWire
+.param BAUD = 10000000
+.param BIT = round(CLK/BAUD)
+.need BIT >= 6
+.param SP = BIT//2
+.pins d s
+.crc 1 1                        ; parity
+.time wait = CLK/1000000*19     ; 6.4 us + 12.8 us of silence after a reset
+.time quiet = CLK/1000000*1
+.tag data 0
+.tag ctl 1
+.tag time 2
+.tag error 3
+        sys frame event
+        jnot roleA rx
+        edge A d 0
+        edge A s 0
+        set crch 0x8000         ; odd parity
+        tick @wait
+        load A imm=0xD3 sel=1   ; the link begins with a NULL
+        jmp c
+; ---- sender: two bits in every round. s = not d for the first one, s = d for the second one
+z:      bit A:d @(3+BIT)        ; the last bit of a character
+        bit A:s
+        get A:d fold
+        load A fifo rev else=0xD3 sel=1     ; nothing to send: the rest of a NULL, 1 1 0 1 0 0, and 3 rounds
+        jif sel0 c
+        bit A:d diff crc @(3+BIT*2)     ; data: parity, then 0
+        tick
+        set l0 4
+        set crch 0x8000
+        drv A d 0 @(BIT-1)
+        drv A s 0
+        tick @(BIT*2-4)
+q:      bit A:d diff @3
+        get A:d fold
+        jlast l0 z
+        bit A:d @(3+BIT)
+        bit A:s
+        get A:d fold
+        tick @(BIT*2) loop l0 q
+c:      bit A:s diff crc @(3+BIT*2)     ; control: the opposite parity, because a 1 follows
+        tick
+        sys leno nibble         ; the low half of the item is the number of rounds
+        drv A d 1 @(BIT-1)
+        drv A s 1
+        tick @(BIT*2-4)
+v:      set crch 0x8000         ; the next parity covers the last two bits only
+        bit A:d diff @3
+        get A:d fold
+        jlast l1 z
+        bit A:d @(3+BIT)
+        bit A:s
+        get A:d fold
+        tick @(BIT*2) loop l1 v
+
+; ---- receivers
+rx:     sys untrack release event
+        drv A d 0               ; a chip in the middle: pass both wires on from here
+        drv A s 0
+        sys track=d
+w:      tick @quiet             ; wait for a link at rest
+        jnot long@quiet w
+        jif x.d w
+        jif x.s w
+        set crch 0x8000
+        edge A s 1              ; the first bit of the first NULL is a 0, so s changes first
+        jmp p
+t:      set crch 0x8000         ; ---- time code: 8 bits
+t1:     get A:d fold @SP
+        tick @BIT loop l0 t1
+        push r0 tag=time rev
+        jmp p
+o:      set crch 0x8000         ; ---- control character
+        get A:d fold @SP
+        tick @BIT
+        get A:d fold @SP
+        tick @BIT
+        jr r0 3 3 e
+        push r0 tag=ctl
+p:      get A:d fold @SP        ; ---- next character: parity
+        tick @BIT
+        set l0 8
+        sys clr0
+        get A:d fold @SP        ; 0 = data, 1 = control
+        jnot crcok err
+        tick @BIT
+        jr r0 1 1 o
+        set crch 0x8000
+r:      get A:d fold @SP
+        tick @BIT loop l0 r
+        push r0 tag=data rev
+        jmp p
+e:      get A:d fold @SP        ; ---- after ESC
+        tick @BIT
+        set l0 8
+        sys clr0
+        get A:d fold @SP
+        jnot crcok err
+        tick @BIT
+        jr r0 1 0 t
+        set crch 0x8000
+        get A:d fold @SP
+        tick @BIT
+        get A:d fold @SP
+        tick @BIT
+        jr r0 3 0 p             ; ESC and FCT: a NULL
+err:    push imm=0 tag=error
+        jmp rx

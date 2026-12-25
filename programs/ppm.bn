@@ -1,0 +1,40 @@
+; RC PPM sum signal: all channels of a radio control receiver on one wire, idle high. The timer counts microseconds.
+; Every channel starts with a low pulse of 300 us. The time from one falling edge to the next is the stick position, 1000 to 2000 us.
+; A high level of more than 2 ms marks the start of a new frame. Up to 8 channels, a frame of 8 lasts about 22.5 ms.
+; Source: https://en.wikipedia.org/wiki/Pulse-position_modulation
+; A's queue: one byte per channel (996 us + 4 us * value, value 1 to 251), the last channel of a frame with select 1: the sync gap follows.
+; Everybody but A measures and reports the time in two bytes.
+.name RC PPM
+.param PULSE = 300              ; us
+.param GAP = 5000               ; sync gap, us
+.pins d
+.idle1 d
+.pre CLK/1000000-1
+.time pu = PULSE
+.time base = 996                ; and at least one step of 4 us
+.time gap = GAP
+.time sync = 2700
+.tag hi 0                       ; time in us
+.tag lo 1
+.tag frame 2                    ; a new frame starts
+        jnot roleA rx
+        edge A d 0 rdy @gap
+tx:     load A fifo wait        ; the edge before this line was a falling one
+        sys leno
+        edge A d 1 keep @pu
+        tick @base
+w:      tick @4 loop l1 w
+        edge A d 0
+        jnot sel0 tx
+        edge A d 1 keep @pu     ; the last pulse, then the gap
+        edge A d 0 rdy @gap
+        jmp tx
+rx:     edge A d 0
+        jif long@sync new
+        push tch tag=hi
+        push tc tag=lo
+        jmp up
+new:    sys frame
+        push imm=0 tag=frame
+up:     edge A d 1 keep
+        jmp rx

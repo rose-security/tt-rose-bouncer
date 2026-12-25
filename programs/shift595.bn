@@ -1,0 +1,47 @@
+; 74HC595 / 74HC165 shift register chain: outputs and inputs with one clock and one latch wire.
+; The latch wire goes to RCLK of the output chips (74HC595: the rising edge copies the shifted bits to the outputs)
+; and to SH/LD of the input chips (74HC165: low copies the inputs into the shift register, high shifts).
+; Both kinds of chip shift at the rising clock edge. The next input bit appears right after that edge, so it is read before the edge.
+; A's queue: bytes to shift, (3, 0) = latch pulse. B's queue: the input bytes, CHIPS per latch pulse.
+; Source: https://www.ti.com/lit/ds/symlink/sn74hc595.pdf and https://www.ti.com/lit/ds/symlink/sn74hc165.pdf
+.name 74HC595 / 74HC165
+.param HALF = 15
+.param CHIPS = 2                ; chips in the chain, of each kind
+.pins clk latch ser q
+.idle1 latch
+.tag out 0
+.tag in 1
+.tag latch 2
+        drv A latch 1
+        edge A clk 0 @HALF
+next:   load A fifo wait
+        bit A:ser
+        sys event
+        set l0 8
+        get B:q crc @(HALF-3)   ; crc: sample without moving A's byte
+        choice A clk 1 latch @HALF
+        jmp s
+        jmp next
+        jmp lat
+b:      bit A:ser
+        get B:q crc @(HALF-3)
+        edge A clk 1 @HALF
+s:      get A:ser
+        jlast l0 last
+        bit B:q
+        edge A clk 0 @HALF loop l0 b
+last:   push r0 tag=out
+        push r1 tag=in
+        jlast l1 full           ; the chain has no more inputs
+        load B fifo else=0
+        bit B:q
+        edge A clk 0 @HALF loop l1 next
+full:   edge A clk 0 @HALF
+        jmp next
+lat:    load B fifo else=0      ; the inputs are copied
+        bit B:q
+        set l1 CHIPS
+        edge A latch 1 @HALF    ; the outputs change
+        sys frame               ; after the edge: a transfer that was cut does not reach the outputs
+        push imm=0 tag=latch
+        jmp next

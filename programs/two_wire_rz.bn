@@ -22,7 +22,8 @@
 .tag rest 1
         drv A p IDLE
         drv A n IDLE
-start:  jif roleA sa
+start:  sys frame
+        jif roleA sa
         tick @half
         jmp sb
 sa:     tick @gap

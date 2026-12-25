@@ -1,0 +1,158 @@
+; FlexRay frame of the static segment, 10 Mbit/s: byte start sequences, frame CRC-24, frame end sequence. A talks, B hears.
+; The wire rests high. Frame: up to 15 bits low (transmission start, here 8), one bit high (frame start), the bytes, one bit low and one high (frame end),
+; then at least 11 bits high (idle). In front of every byte stand the two bits 1 0: everybody follows that falling edge. Highest bit first.
+; Header, 5 bytes: 5 indicator bits, frame number (11), length in 16 bit words (7), header CRC (11), cycle (6). Then the data and a CRC of 24 bits.
+; Frame CRC: polynomial 0x5D6DCB, start value 0xFEDCBA on channel A and 0xABCDEF on channel B. Header CRC: polynomial 0x385, start 0x01A.
+; Source: https://en.wikipedia.org/wiki/FlexRay (levels and order of the start, byte and end bits, new clock at every falling edge)
+; Source: https://github.com/sigrokproject/libsigrokdecode/blob/master/decoders/flexray/pd.py (header fields, 11 idle bits, CRC constants,
+; quoted there from FlexRay 3.0.1, chapter A.1)
+; The chip has one CRC register and uses it for the frame. The host computer supplies and checks the header CRC, it is part of the 5 header bytes.
+; A's queue: 5 header bytes, then the data. The length in the header decides how many data bytes follow.
+; A frame cannot pause. At 10 Mbit/s a byte lasts 1 us and the host port is slower, so the whole frame must fit in the queue: up to 8 bytes,
+; that is 2 bytes of data. At 2.5 Mbit/s the queue is refilled in time for a few bytes more (tested: 6 bytes of data).
+; Report: head, data, crc (3 bytes), end: 0 = good, 1 = wrong check sequence, 2 = no frame end.
+.name FlexRay
+.param BAUD = 10000000
+.param BIT = round(CLK/BAUD)
+.need BIT >= 6
+.need max(BIT*BAUD - CLK, CLK - BIT*BAUD) * 500 < CLK     ; the bit must be a whole number of clocks, within 0.2 %
+.param SP = BIT//2+1
+.param INIT = 0xFEDCBA          ; channel A
+.param FILL = 40                ; us
+.pins d
+.idle1 d
+.crc 24 0x5D6DCB
+.time cid = BIT*11
+.time tss = BIT*8
+.time fill = CLK/1000000*FILL
+.tag head 0
+.tag data 1
+.tag crc 2
+.tag end 3
+.timeout BIT * 20 all           ; in a frame there is an edge every 10 bits
+start:  sys frame untrack event
+        jnot roleA go
+fw:     jnot txne fw
+        sys event
+        tick @fill              ; the host computer needs this time to fill the queue
+go:     sys event
+        set crch INIT >> 8
+        set crcl (INIT & 0xFF) << 8
+        sys track=d
+idle:   tick @cid
+        jnot long@cid idle      ; 11 quiet bits
+        jnot x.d idle
+        sys untrack
+        load A fifo wait
+        edge A d 0 @2 idle      ; transmission start
+        edge A d 1 @tss         ; frame start bit, then the 1 of the first byte start
+        tick @(BIT-2)
+        set l1 2
+h:     edge A d 0 @(BIT+2)
+        set l0 8
+        tick @(BIT-2)
+hb:    bit A:d @2
+        get A:d fold @SP
+        tick @BIT loop l0 hb
+        drv A d 1 @2
+        push r0 tag=head
+        load A fifo wait
+        loop l1 h
+        edge A d 0 @(BIT+2)     ; third byte: 7 bits of length and one bit of the header CRC
+        sys clr0
+        set l0 7
+        tick @(BIT-2)
+lb:     bit A:d @2
+        get A:d fold @SP
+        tick @BIT loop l0 lb
+        sys len0
+        bit A:d @2
+        get A:d fold @SP
+        tick @BIT
+        drv A d 1 @2
+        push r0 tag=head
+        load A fifo wait
+        jr r0 0xFE 0 z4
+n4:     edge A d 0 @(BIT+2)
+        set l0 8
+        tick @(BIT-2)
+n4b:    bit A:d @2
+        get A:d fold @SP
+        tick @BIT loop l0 n4b
+        drv A d 1 @2
+        push r0 tag=head
+        load A fifo wait
+n5:     edge A d 0 @(BIT+2)
+        set l0 8
+        tick @(BIT-2)
+n5b:    bit A:d @2
+        get A:d fold @SP
+        tick @BIT loop l0 n5b
+        drv A d 1 @2
+        push r0 tag=head
+        load A fifo wait
+w:     edge A d 0 @(BIT+2)
+        set l0 8
+        tick @(BIT-2)
+wb:    bit A:d @2
+        get A:d fold @SP
+        tick @BIT loop l0 wb
+        drv A d 1 @2
+        push r0 tag=data
+        load A fifo wait
+v:     edge A d 0 @(BIT+2)
+        set l0 8
+        tick @(BIT-2)
+vb:    bit A:d @2
+        get A:d fold @SP
+        tick @BIT loop l0 vb
+        drv A d 1 @2
+        push r0 tag=data
+        jlast l1 crc
+        load A fifo wait
+        loop l1 w
+z4:     edge A d 0 @(BIT+2)     ; the same two header bytes, for a frame without data
+        set l0 8
+        tick @(BIT-2)
+z4b:    bit A:d @2
+        get A:d fold @SP
+        tick @BIT loop l0 z4b
+        drv A d 1 @2
+        push r0 tag=head
+        load A fifo wait
+z5:     edge A d 0 @(BIT+2)
+        set l0 8
+        tick @(BIT-2)
+z5b:    bit A:d @2
+        get A:d fold @SP
+        tick @BIT loop l0 z5b
+        drv A d 1 @2
+        push r0 tag=head
+crc:    set l1 2
+c:     edge A d 0 @(BIT+2)
+        set l0 8
+        tick @(BIT-2)
+cb:    bit A:d crc @2
+        get A:d crc fold @SP
+        tick @BIT loop l0 cb
+        drv A d 1 @2
+        push r0 tag=crc
+        loop l1 c
+e:     edge A d 0 @(BIT+2)
+        set l0 8
+        tick @(BIT-2)
+eb:    bit A:d crc @2
+        get A:d crc fold @SP
+        tick @BIT loop l0 eb
+        drv A d 0 @2
+        push r0 tag=crc
+        get A:d @(BIT//2+2)     ; frame end: 0, then 1
+        edge A d 1 @(BIT+2)
+        jr r0 1 1 fe
+        jnot crcok ce
+        push imm=0 tag=end
+        jmp start
+ce:     push imm=1 tag=end
+        jmp start
+fe:     push imm=2 tag=end
+        jmp start

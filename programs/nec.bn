@@ -10,15 +10,16 @@
 .time thr = 3300
 .tag data 0
 .tag repeat 1
-start:  load A fifo wait rev
-        edge A d 0 @one
+.timeout 15000 all              ; the longest part is the 9 ms at the start
+start:  sys frame
+        load A fifo wait rev
+        edge A d 0 @one idle
         edge A d 1 @ld
         jif sel0 rpt
         edge A d 0 @ld/2
         jnot long@thr isrpt
         set l1 4
         jmp go
-by:     load A fifo wait rev
 go:     set l0 8
         tick @u
 b:      edge A d 1

@@ -1,0 +1,87 @@
+; PSI5, airbag and chassis sensors in cars (mode P10P-500/3L): 125 kbit/s Manchester. The control unit (A) gives a sync pulse every 500 us, up to three sensors (B) answer in fixed time slots.
+; Slots start 44, 181.3 and 328.9 us after the sync pulse. A frame: two start bits 0, 10 data bits (bit 0 first), even parity. 0 = rising, 1 = falling edge in the middle of a bit.
+; Both directions share two wires (voltage from A, current from B), so the chip has one pin for each: "sync" and "d", both idle low.
+; Every edge in the middle of a bit starts the timer again. An empty slot is reported as soon as its frame would have ended, so the clock runs on as if there had been one.
+; A's queue: one item per sync pulse. B's queue, per slot: data bits 0-7, then bits 8-9; or (1, 0) = leave the slot empty, as with an empty queue.
+; https://www.st.com/resource/en/application_note/an5366-l9663-operation-in-psi5p-operation-mode-stmicroelectronics.pdf (slots) and
+; https://www.teledynelecroy.com/doc/docview.aspx?id=7720 (bits and frames)
+.name PSI5
+.param US = CLK / 1000000
+.param PULSE = 30               ; microseconds, the sync pulse at the pins of the transceiver
+.pins sync d
+.crc 1 1
+.time bt = 8 * US
+.time gap = 48 * US             ; changes from slot to slot
+.time sy = 71 * US              ; from the end of slot 3 to the next pulse
+.time pw = PULSE * US
+.timeout 144 * US
+.tag sync 0
+.tag low 1                      ; data bits 0-7
+.tag high 2                     ; data bits 8-9
+.tag parity 3                   ; parity wrong
+.tag none 4                     ; empty slot
+        jnot tmo start
+        push imm=0 tag=none
+next:   loop l1 n1
+start:  sys frame
+        edge A sync 1 rdy @sy
+        load A fifo
+        push imm=0 tag=sync
+        set k1 48 * US          ; slot 1: 44 us and half a bit
+        set tmo 144 * US        ; and 12 bits more
+        set l1 3
+        drv A sync 0 @pw
+slot:   load B fifo else=0 sel=1 rev
+        jif sel0 quiet
+        edge B d 1 tmo @gap     ; the middle of the first start bit
+        jmp go
+quiet:  edge ANY d 1 tmo
+go:     set crc 0
+        tick @bt/2
+        drv B d 0
+        tick keep @bt/4
+        edge B d 1 tmo @bt/2    ; the middle of the second one
+        set l0 8
+b:      tick @bt/2
+        bit B:d
+        get B:d fold @bt/4
+        jr r1 1 1 b1
+        edge B d 1 tmo @bt/2
+        jmp b2
+b1:     edge B d 0 tmo @bt/2
+b2:     loop l0 b
+        push r1 tag=low rev
+        load B fifo wait rev
+        set l0 2
+c:      tick @bt/2
+        bit B:d
+        get B:d fold @bt/4
+        jr r1 1 1 c1
+        edge B d 1 tmo @bt/2
+        jmp c2
+c1:     edge B d 0 tmo @bt/2
+c2:     loop l0 c
+        set l0 6
+z:      get B:sync              ; six zeros: the sync wire rests low now
+        loop l0 z
+        push r1 tag=high rev
+        tick @bt/2
+        bit B:d crc
+        get B:d fold @bt/4
+        jr r1 1 1 p1
+        edge B d 1 tmo @bt/2
+        jmp p2
+p1:     edge B d 0 tmo @bt/2
+p2:     jif crcok ok
+        push imm=0 tag=parity
+ok:     drv B d 0 @bt/2
+        tick keep @bt
+        loop l1 n1
+        jmp start
+n1:     jlast l1 n3
+        set k1 41.3 * US
+        set tmo 137.3 * US
+        jmp slot
+n3:     set k1 51.6 * US
+        set tmo 147.6 * US
+        jmp slot

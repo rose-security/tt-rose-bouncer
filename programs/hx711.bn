@@ -6,7 +6,8 @@
 .idle1 dt
 .tag data 0
         edge A sck 0 @HALF
-start:  load A fifo wait        ; how many extra clocks
+start:  sys frame
+        load A fifo wait        ; how many extra clocks
         sys leno                ; only A knows; B and listeners see it on the wire
         load B fifo wait
         edge B dt 0 @(HALF*4)

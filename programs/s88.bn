@@ -1,0 +1,42 @@
+; S88 feedback bus of model railways: a chain of shift registers tells the control centre which track contacts were touched.
+; A readout: LOAD high, one clock pulse copies all contacts into the shift registers, a RESET pulse clears the contact memories, LOAD low.
+; The first contact is on the data wire after that first rising clock edge, every further rising edge brings the next one.
+; The data is taken at the falling clock edge.
+; A's queue: (2, 0) = new readout with the first 8 contacts, 0 = 8 more contacts. B's queue: 8 contacts per byte, contact 1 on the left.
+; Source: http://www.digital-bahn.de/info_tech/s88.htm
+.name S88
+.param HALF = CLK / 40000               ; 25 us: 20 kHz
+.pins data clk load reset
+.time h = HALF
+.tag start 0
+.tag contacts 1
+        drv A reset 0
+        drv A load 0
+        edge A clk 0 @h
+        load A fifo wait
+        edge A load 1 @h
+new:    sys frame
+        push imm=0 tag=start
+        edge A clk 1 @h         ; copy
+        load B fifo else=0
+        set l0 8
+        bit B:data
+        edge A clk 0 @h
+        get B:data
+        edge A reset 1 @h
+        edge A reset 0 @h
+        edge A load 0 @h loop l0 b
+b:      edge A clk 1 @h
+b1:     bit B:data
+        edge A clk 0 @h
+        get B:data
+        loop l0 b
+        push r1 tag=contacts
+        load A fifo wait
+        choice A clk 1 load @h
+        jmp more
+        jmp new
+        jmp new
+more:   load B fifo else=0
+        set l0 8
+        jmp b1

@@ -3,6 +3,7 @@
 .name SPI
 .param HALF = 8                 ; clocks per half bit
 .pins cs sck mosi miso
+.guard cs sck
 .idle1 cs
 .tag mosi 0
 .tag miso 1
@@ -27,6 +28,5 @@ s:      get A:mosi B:miso
         sys event               ; the load may have waited: count the setup time from here
         choice A sck 1 cs @HALF
         jmp s                   ; sck rose: first bit of the next byte
-        jmp done                ; cs rose
-done:   push imm=0 tag=end
+        push imm=0 tag=end
         jmp start

@@ -8,11 +8,11 @@ from basm import assemble  # noqa: E402
 _l = C.CDLL(os.environ.get('BSIM', os.path.join(HERE, 'libbsim.dylib')))
 U, P, I = C.c_uint64, C.c_void_p, C.c_int
 for n, r, a in [('bs_new', P, [I]), ('bs_seed', None, [I]), ('bs_free', None, [P]), ('bs_chip', I, [P, U, U]), ('bs_reset', None, [P, I, I]), ('bs_conn', None, [P, I, I, I]),
-                ('bs_pull', None, [P, U]), ('bs_ext', None, [P, U, U]), ('bs_rise', None, [P, I, U]), ('bs_nets', U, [P]), ('bs_time', U, [P]), ('bs_fights', U, [P]), ('bs_cycles', U, [P]),
+                ('bs_pull', None, [P, U]), ('bs_ext', None, [P, U, U]), ('bs_spike', None, [P, U, U]), ('bs_xcvr', None, [P, I, I, I, U]), ('bs_rise', None, [P, I, U]), ('bs_nets', U, [P]), ('bs_time', U, [P]), ('bs_fights', U, [P]), ('bs_cycles', U, [P]),
                 ('bs_run', I, [P, U, U]), ('bs_spi', None, [P, I, I, I, I, U, C.c_char_p, C.c_char_p, I]), ('bs_tlen', C.c_size_t, [P]),
-                ('bs_auto', I, [P, I, I, I, I, U, I]), ('bs_auto_on', None, [P, I]), ('bs_auto_idle', I, [P, I]), ('bs_auto_send', None, [P, I, C.c_uint32]), ('bs_auto_left', I, [P, I]), ('bs_auto_recv', I, [P, I, P, I]),
+                ('bs_auto', I, [P, I, I, I, I, U, I]), ('bs_auto_on', None, [P, I]), ('bs_auto_idle', I, [P, I]), ('bs_auto_send', None, [P, I, C.c_uint32]), ('bs_auto_left', I, [P, I]), ('bs_auto_drop', None, [P, I]), ('bs_auto_recv', I, [P, I, P, I]),
                 ('bs_spin', None, [P, I, P, U, C.c_char_p, C.c_char_p, P, I]),
-                ('bs_tget', None, [P, P]), ('bs_tclear', None, [P])]:
+                ('bs_tget', None, [P, P]), ('bs_tclear', None, [P]), ('bs_cov', None, [P, I, P])]:
     f = getattr(_l, n); f.restype = r; f.argtypes = a
 
 A, B, MON, MID = 0, 1, 2, 3
@@ -45,13 +45,17 @@ class Chip:
         r = s.spi((space << 12 | addr).to_bytes(2, 'big') + bytes(1 + 4 * n))[3:]
         v = [int.from_bytes(r[4 * i:4 * i + 4], 'big') for i in range(n)]; return v[0] if n == 1 else v
 
+    def coverage(s):
+        """(addresses that jumped, addresses that went on) in the program of core 0"""
+        o = (C.c_uint32 * 16)(); _l.bs_cov(s.b.h, s.id, o); return tuple({32 * i + k for i in range(8) for k in range(32) if o[j + i] >> k & 1} for j in (0, 8))
+
     # ---- cores
-    def load(s, core, prog, role, x, y=None, tags=0xFFFF, rules=(), start=True):
-        """x, y: {logical pin name: net name}. Rules: (allow|deny, tag, value[, mask])."""
+    def load(s, core, prog, role, x, y=None, tags=0xFFFF, rules=(), start=True, chain=False):
+        """x, y: {logical pin name: net name}. Rules: (allow|deny, tag, value[, mask]). chain: reports go to the next core's send queue."""
         s.stop(core)
         for i in range(0, len(prog.words), 64): s.write(0, core << 8 | i, *prog.words[i:i + 64])
         s.progs[core] = prog
-        s.write(1, core << 8 | 0, prog.idle << 4 | role, s._map(prog, x), s._map(prog, y or {}), tags)
+        s.write(1, core << 8 | 0, prog.idle << 4 | chain << 2 | role, s._map(prog, x), s._map(prog, y or {}), tags)
         s.write(1, core << 8 | 7, 0); s.rules(core, rules)
         if start: s.start(core)
 
@@ -100,16 +104,16 @@ class Chip:
     def status(s, core):
         v = s.read(1, core << 8 | 6)
         return dict(tx=v >> 24 & 15, rx=v >> 16 & 31, run=v >> 15 & 1, halted=v >> 14 & 1, ovf=v >> 13 & 1, alert=v >> 12 & 1, tmo=v >> 11 & 1, eop=v >> 10 & 1,
-                    lerr=v >> 9 & 1, lost=v >> 8 & 1, blocked=v >> 7 & 1, role=v >> 5 & 3)
+                    lerr=v >> 9 & 1, lost=v >> 8 & 1, blocked=v >> 7 & 1, role=v >> 5 & 3, late=v >> 4 & 1)
 
     # ---- gate
-    def gate(s, mode, allow=(), checked=(), region=0xFFFF):
+    def gate(s, mode, allow=(), checked=(), region=0xFFFF, fine=0):
         s.write(2, 3, 0)
         bits = 0
         for c in allow: bits |= 1 << c
         for i in range(7, -1, -1): s.write(2, 4, bits >> 32 * i & 0xFFFFFFFF)
         ch = list(checked) + [0] * 4
-        s.write(2, 5, ch[0] | ch[1] << 8 | ch[2] << 16 | ch[3] << 24); s.write(2, 6, ((1 << len(checked)) - 1) << 16 | region)
+        s.write(2, 5, ch[0] | ch[1] << 8 | ch[2] << 16 | ch[3] << 24); s.write(2, 6, fine << 20 | ((1 << len(checked)) - 1) << 16 | region)
         s.write(2, 3, mode)
 
     def gatelog(s):
@@ -118,7 +122,7 @@ class Chip:
             v = s.read(2, 7)
             if not v >> 16 & 1: return out
             s.loglost = v >> 17 & 1
-            out.append((('pass', 'BLOCK', 'BLOCK-ADDR')[v >> 8 & 3], v & 255))
+            out.append((('pass', 'BLOCK', 'BLOCK-ADDR', 'TIME')[v >> 8 & 3], v & 255))
 
 
 class Board:
@@ -148,6 +152,14 @@ class Board:
         s.xv = s.xv | m if v else s.xv & ~m
         s._sync()
 
+    def xcvr(s, tx, bus, rx, ns):
+        """a transceiver: tx = 0 pulls the bus down, rx shows the bus. ns: delay each way"""
+        _l.bs_xcvr(s.h, s.net(tx), s.net(bus), s.net(rx), round(ns * 1000))
+
+    def spike(s, net, us):
+        """noise: the wire has the wrong level for a while, whoever drives it"""
+        m = 1 << s.net(net); _l.bs_spike(s.h, m, 0 if s[net] else m); s.run(us); _l.bs_spike(s.h, 0, 0)
+
     def _sync(s):
         h = 0
         for c in s.chips: h |= 1 << c.host[0]
@@ -173,7 +185,11 @@ class Board:
         for c in chips: c.auto = _l.bs_auto(s.h, *c.host, round(c.period * 4.02), core); c.acore = core
         s._sync(); _l.bs_auto_on(s.h, 1)
 
+    def drop(s, chip): _l.bs_auto_drop(s.h, chip.auto)          # the host forgets what it has not sent yet
+    def auto_on(s): s._sync(); _l.bs_auto_on(s.h, 1)
+
     def auto_stop(s):
+        _l.bs_auto_on(s.h, 2)
         for c in s.chips:
             if hasattr(c, 'auto'):
                 for _ in range(100000):

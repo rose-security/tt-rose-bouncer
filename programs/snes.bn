@@ -8,10 +8,12 @@
 .time h = HALF
 .time l = HALF * 2
 .tag data 0
+.timeout HALF * 10 all          ; longer than a clock
         drv A clk 1
         edge A latch 0 @h
-start:  load A fifo wait
-        edge A latch 1 @h
+start:  sys frame
+        load A fifo wait
+        edge A latch 1 @h idle
         load B fifo wait
         set l1 BYTES
         edge A latch 0 @l

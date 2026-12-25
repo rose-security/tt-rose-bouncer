@@ -1,0 +1,64 @@
+; Sharp and Denon infrared: no leading burst, 15 bits, then the same frame again with all bits but the address inverted (idle high).
+; A burst of 260 us (Sharp's paper says 320 us), then a pause of 780 us (0) or 1820 us (1). Least significant bit first: address (5), command (8),
+; two frame bits (Denon 0 0, Sharp 1 0), a last burst. 45 ms later the second frame. The XOR of both frames must be 00000 1111111111.
+; Sources: https://www.sbprojects.net/knowledge/ir/sharp.php and https://github.com/Arduino-IRremote/Arduino-IRremote (ir_Denon.hpp)
+; A's queue: 4 bytes: bits 0-7 and bits 8-14 of the first frame, the same of the second one.
+.name Sharp infrared
+.param GAP = 45000              ; silence before a frame, us
+.param US = 3                   ; timer unit in us
+.param MARK = 260
+.param ZERO = 780
+.param ONE = 1820
+.pins d
+.idle1 d
+.pre CLK/1000000*US-1
+.crc 15 1                       ; x^15 + 1: the XOR of two groups of 15 bits
+.time zero = ZERO/US
+.time more = (ONE-ZERO)/US
+.time gap = GAP/US
+.time quiet = 6000/US           ; no pause inside a frame is that long
+.tag low 0                      ; address and three bits of the command
+.tag high 1                     ; five bits of the command, frame bits (value * 2)
+.tag ok 2                       ; 1 = the second frame is the inverse of the first one
+.timeout 6000/US all            ; longer than every pause inside a transfer
+start:  sys frame
+        set crc 0x03FF << 17
+        set l1 2
+fr:     load A fifo wait rev
+        jnot roleA hear
+        edge A d 0 @gap idle
+        jmp by
+hear:   edge A d 1 idle         ; a frame starts after a long silence
+        edge A d 0 idle
+        jnot long@quiet hear
+by:     set l0 8
+b:      edge A d 1 @(MARK//US)
+        tick @zero
+        bit A:d                 ; a 0 starts the next burst here
+        get A:d fold @(MARK//US//2)
+        jr r0 1 1 one
+        edge A d 0 keep
+        jmp nx
+one:    edge A d 0 @more
+nx:     loop l0 b
+        push r0 tag=low rev
+        load A fifo wait rev
+        sys clr0
+        set l0 7
+c:      edge A d 1 @(MARK//US)
+        tick @zero
+        bit A:d
+        get A:d fold @(MARK//US//2)
+        jr r0 1 1 one2
+        edge A d 0 keep
+        jmp nx2
+one2:   edge A d 0 @more
+nx2:    loop l0 c
+        push r0 tag=high rev
+        edge A d 1 @(MARK//US)
+        loop l1 fr
+        jif crcok good
+        push imm=0 tag=ok
+        jmp start
+good:   push imm=1 tag=ok
+        jmp start

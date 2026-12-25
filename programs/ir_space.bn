@@ -1,0 +1,99 @@
+; Infrared remotes with a burst of fixed length and a pause that is the bit (Samsung, JVC, Kaseikyo, RCA, LEGO), at the output of an IR receiver (idle high).
+; The defaults are Samsung: 4.5 ms burst, 4.5 ms pause, 32 bits of 560 us burst + 560 us (0) or 1690 us (1) pause, last burst. Address, address,
+; command, ~command. Every remote has its own frame, bit order and check. The check is an XOR of groups of WIDTH bits (a CRC with x^WIDTH + 1).
+; Sources: Samsung, Kaseikyo and LEGO https://github.com/Arduino-IRremote/Arduino-IRremote (ir_Samsung.hpp, ir_Kaseikyo.hpp, ir_Lego.hpp),
+; JVC and RCA https://www.sbprojects.net/knowledge/ir/jvc.php and /rca.php
+; A's queue: BYTES bytes per frame. If SHORT = 1, a first byte with select 1 makes a frame without the leading burst (JVC repeat).
+.name Infrared, pause coding
+.param HM = 4500                ; leading burst, us
+.param HS = 4500                ; and the pause after it
+.param MARK = 560               ; burst of every bit (up to 760)
+.param ZERO = 560               ; pause of a 0
+.param ONE = 1690               ; pause of a 1
+.param BYTES = 4
+.param LSB = 1
+.param WIDTH = 8                ; the XOR check: 0 = none
+.param INIT = 0xFF              ; result of the XOR if all is well, the bit that is sent first on the left
+.param SHORT = 0
+.param GAP = 20000              ; silence before a frame
+.param US = 3                   ; timer unit in us
+.pins d
+.idle1 d
+.pre CLK/1000000*US-1
+.if WIDTH
+.crc WIDTH 1
+.endif
+.time hm = HM/US
+.time hs = HS/US
+.time zero = ZERO/US
+.time more = (ONE-ZERO)/US
+.tag data 0
+.tag ok 1                       ; 1 = the check is right
+.tag lead 2                     ; 1 = with the leading burst, 0 = repeat
+.timeout max(HM, HS, ONE) * 4 // US all ; longer than every pause inside a transfer
+start:  sys frame
+.if LSB
+        load A fifo wait rev
+.else
+        load A fifo wait
+.endif
+        jnot roleA go
+        set l0 max(GAP//(200*US),1)
+g:      tick @200 loop l0 g
+go:     set l1 BYTES
+.if WIDTH
+        set crc INIT << (32-WIDTH)
+.endif
+        set l0 8
+.if SHORT
+        jif sel0 bare
+        edge A d 0 idle
+        edge A d 1 @hm
+        jnot long@hm/2 rep      ; a short burst: this is a bit already
+        push imm=1 tag=lead
+        edge A d 0 @hs
+        jmp b
+bare:   edge A d 0 idle
+        edge A d 1 @(MARK//US)
+rep:    push imm=0 tag=lead
+        jmp m
+.else
+        edge A d 0 idle
+        edge A d 1 @hm
+        edge A d 0 @hs
+        jmp b
+.endif
+by:     set l0 8
+b:      edge A d 1 @(MARK//US)
+m:      tick @zero
+        bit A:d                 ; a 0 starts the next burst here
+.if WIDTH
+        get A:d fold @(MARK//US//2)
+.else
+        get A:d @(MARK//US//2)
+.endif
+        jr r0 1 1 one
+        edge A d 0 keep         ; T = 0 stays at the start of the burst
+        jmp nx
+one:    edge A d 0 @more
+nx:     loop l0 b
+.if LSB
+        push r0 tag=data rev
+.else
+        push r0 tag=data
+.endif
+        jlast l1 end
+.if LSB
+        load A fifo wait rev
+.else
+        load A fifo wait
+.endif
+        loop l1 by
+end:    edge A d 1 @(MARK//US)  ; end of the last burst
+.if WIDTH
+        jif crcok good
+        push imm=0 tag=ok
+        jmp start
+good:   push imm=1 tag=ok
+.endif
+        jmp start

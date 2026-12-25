@@ -14,7 +14,8 @@
         edge A ws 0 @HALF       ; the left channel begins
         edge A sck 1 @HALF
         edge A sck 0 @HALF
-word:   set l0 8
+word:   sys frame
+        set l0 8
 a:      bit A:sd
         edge A sck 1 @HALF
         get A:sd

@@ -1,0 +1,95 @@
+; POCSAG radio pager: preamble, sync word, 16 code words of 32 bits with a BCH(31,21) check. The data slicer's output, idle low.
+; 512, 1200 or 2400 bit/s, most significant bit first. At least 576 bits 1010..., then 7CD215D8, then 16 words, then the sync word again while there is more.
+; Word: 21 bits (the first: 0 = address, 1 = message), 10 check bits of x^10+x^9+x^8+x^6+x^5+x^3+1, even parity. An empty place is 7A89C197.
+; Source: https://en.wikipedia.org/wiki/POCSAG
+; A's queue: three bytes per word: the 21 bits from the left, then the parity bit. The chip makes and checks the 10 check bits. It reports all four bytes.
+.name POCSAG
+.param BAUD = 1200
+.param PREAMBLE = 72            ; bytes
+.pins d
+.pre 3
+.crc 10 0x369
+.time bt = CLK/4/BAUD
+.tag sync 0                     ; a batch of 16 words begins
+.tag data 1
+.tag bad 2                      ; the check failed (after the word)
+.tag end 3                      ; no further sync word
+start:  sys frame
+        jnot roleA hunt
+        edge A d 1 rdy @bt      ; the first bit of the preamble, when there is work
+        set l1 PREAMBLE
+po:     set l0 4
+p:      edge A d 0 @bt
+        edge A d 1 @bt loop l0 p
+        loop l1 po
+        tick @bt
+        jmp sy
+hunt:   drv A d z               ; (the middle starts to pass on the signal)
+        sys track=d             ; the edges of the data keep the receivers' timers right
+h:      get A:d @bt/2
+        tick @bt
+        jrn r0 0xFF 0x7C h
+        jmp sy2
+sy:     load A imm=0x7C
+        set l0 8
+s1:     bit A:d
+        get A:d @bt/2
+        tick @bt loop l0 s1
+        jrn r0 0xFF 0x7C stop
+sy2:    load A imm=0xD2
+        set l0 8
+s2:     bit A:d
+        get A:d @bt/2
+        tick @bt loop l0 s2
+        jrn r0 0xFF 0xD2 h
+        load A imm=0x15
+        set l0 8
+s3:     bit A:d
+        get A:d @bt/2
+        tick @bt loop l0 s3
+        jrn r0 0xFF 0x15 h
+        load A imm=0xD8
+        set l0 8
+s4:     bit A:d
+        get A:d @bt/2
+        tick @bt loop l0 s4
+        jrn r0 0xFF 0xD8 h
+        push imm=0 tag=sync
+        set l1 16
+w:      load A fifo wait
+        set crc 0
+        set l0 8
+a:      bit A:d
+        get A:d fold @bt/2
+        tick @bt loop l0 a
+        push r0 tag=data
+        load A fifo wait
+        set l0 8
+b:      bit A:d
+        get A:d fold @bt/2
+        tick @bt loop l0 b
+        push r0 tag=data
+        load A fifo wait
+        set l0 5
+c:      bit A:d
+        get A:d fold @bt/2
+        tick @bt loop l0 c
+        set l0 10
+d:      bit A:d crc
+        get A:d crc fold @bt/2
+        tick @bt loop l0 d
+        bit A:d                 ; parity
+        get A:d @bt/2
+        tick @bt
+        push r0h tag=data
+        push r0 tag=data
+        jif crcok ok
+        push imm=0 tag=bad
+ok:     loop l1 w
+        jnot roleA sy           ; receivers: is there another sync word?
+        jif txne sy
+        edge A d 0
+        set l0 16
+i:      tick @bt loop l0 i
+stop:   push imm=0 tag=end
+        jmp start

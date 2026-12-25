@@ -1,0 +1,78 @@
+; IRIG-B time code (B002, DC level): 100 pulses per second, their length is the information. Idle low.
+; Every 10 ms a pulse starts: 2 ms = 0, 5 ms = 1, 8 ms = position mark. Pulses 9, 19, ... 99 are marks. Pulse 0 is a mark too, so two marks in a row
+; are the start of the second. BCD, least significant bit first: seconds 1-4 6-8, minutes 10-13 15-17, hours 20-23 25-26, day of the year 30-33 35-38 40-41.
+; Pulses 80-88 and 90-97: seconds since midnight as a binary number.
+; Source: https://en.wikipedia.org/wiki/IRIG_timecode
+; A's queue: 10 bytes: pulses 1-8, 10-17, 20-27, ..., 90-97 (first pulse = bit 0). Select 1: the next pulse (18, 28, ..., 98) is a 1.
+.name IRIG-B
+.param MS = 1000                ; length of a millisecond in us (a test can run faster)
+.param PRE = 199
+.pins d
+.pre PRE
+.time t10 = CLK/(PRE+1)*MS/1000000*10
+.time t8 = CLK/(PRE+1)*MS/1000000*8
+.time t65 = CLK/(PRE+1)*MS/1000000*6.5
+.time t35 = CLK/(PRE+1)*MS/1000000*3.5
+.tag second 0                   ; two marks: a new second
+.tag data 1
+.tag extra 2                    ; pulse 18, 28, ..., 98 is a 1
+.tag bad 3                      ; no mark where one should be
+.timeout CLK/(PRE+1)*MS/1000000*25 all ; a pulse every 10 ms
+start:  sys frame
+        load A fifo wait rev
+        jnot roleA hunt
+        edge A d 1 @t10 idle    ; after a pause: one more mark
+        edge A d 0 @t8
+        jmp pr
+hunt:   edge A d 1 idle
+h1:     edge A d 0
+        jnot long@t65 hunt
+pr:     edge A d 1 @t8/4        ; T = 0 is the end of a mark
+        jif long@t10/2 h1       ; too late for the next pulse: count from here
+        edge A d 0 @t8
+        jnot long@t65 hunt
+        push imm=0 tag=second
+        set l0 8
+        edge A d 1 @t8/4
+        jmp a1
+a:      edge A d 1 @t10         ; pulses 1 to 8
+a1:     bit A:d @t8/4
+        get A:d @t35
+        edge A d 0 keep @t10/2
+        loop l0 a
+        set l1 9
+        jmp m
+grp:    load A fifo wait rev
+        set l0 8
+        edge A d 1 @t8/4
+        jmp b1
+b:      edge A d 1 @t10
+b1:     bit A:d @t8/4
+        get A:d @t35
+        edge A d 0 keep @t10/2
+        loop l0 b
+        push r0 tag=data rev
+        jif sel0 one            ; the ninth pulse
+        load A imm=0
+        jmp n
+one:    load A imm=0xFF
+n:      edge A d 1 @t10
+        bit A:d @t8/4
+        get A:d @t35
+        edge A d 0 keep @t10/2
+        jr r0 1 0 n2
+        push imm=1 tag=extra
+n2:     edge A d 1 @t10         ; mark
+        edge A d 0 @t8
+        jnot long@t65 err
+        loop l1 grp
+        jnot roleA pr
+        jnot txne start
+        load A fifo rev
+        jmp pr
+m:      push r0 tag=data rev
+        edge A d 1 @t10
+        edge A d 0 @t8
+        jif long@t65 grp
+err:    push imm=0 tag=bad
+        jmp start

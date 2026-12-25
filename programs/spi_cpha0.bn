@@ -1,0 +1,55 @@
+; SPI with CPHA = 0 and either clock polarity and bit order (mode 0 or 2, most or least significant bit first).
+; Mode 2: the clock rests high, data is valid before the falling edge, is taken at the falling edge and changes after the rising edge.
+; A's queue: one item per byte, then an item with select 2 to end the transfer.
+; Source: https://onlinedocs.microchip.com/oxy/GUID-EC8D3BAB-0B5E-454F-AB6E-6A7C91C6F103-en-US-3/GUID-FDAF1782-196A-4813-A4AD-4AB3294FCF9E.html
+.name SPI CPHA 0
+.param HALF = 8                 ; clocks per half bit
+.param CPOL = 1
+.param LSB = 0                  ; 1: least significant bit first
+.pins cs sck mosi miso
+.guard cs sck
+.if CPOL
+.idle1 cs sck
+.else
+.idle1 cs
+.endif
+.tag mosi 0
+.tag miso 1
+.tag end 2
+        drv A cs 1
+        drv A sck CPOL          ; the clock must be at rest before cs falls
+start:  sys frame
+.if LSB
+        load A fifo wait rev
+.else
+        load A fifo wait
+.endif
+        edge A cs 0 @HALF
+.if LSB
+        load B fifo else=0xFF rev
+.else
+        load B fifo else=0xFF
+.endif
+        set l0 8
+b:      bit A:mosi B:miso
+        edge A sck (1-CPOL) @HALF
+s:      get A:mosi B:miso
+        edge A sck CPOL @HALF loop l0 b
+.if LSB
+        push r0 tag=mosi rev
+        push r1 tag=miso rev
+        load A fifo wait rev    ; next byte, or the end
+        load B fifo else=0xFF rev
+.else
+        push r0 tag=mosi
+        push r1 tag=miso
+        load A fifo wait
+        load B fifo else=0xFF
+.endif
+        set l0 8
+        bit A:mosi B:miso
+        sys event               ; the load may have waited: count the setup time from here
+        choice A sck (1-CPOL) cs @HALF
+        jmp s                   ; clock edge: first bit of the next byte
+        push imm=0 tag=end      ; cs rose
+        jmp start

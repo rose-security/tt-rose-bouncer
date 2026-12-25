@@ -1,0 +1,92 @@
+; Apple Desktop Bus (keyboards and mice of old Macs): A asks, a device answers, all on one open-drain wire. The timer counts microseconds.
+; Attention: 800 us low, sync: 70 us high. A bit takes 100 us: 1 = 35 us low, 0 = 65 us low. Command: 4 bits address, 2 bits command (11 talk, 10 listen),
+; 2 bits register, stop bit 0. 200 us later comes the data, from the device (talk) or from A (listen): start bit 1, 2 to 8 bytes, stop bit 0.
+; Most significant bit first. A device with nothing to say stays silent. The end of the data is the bit with no other bit after it.
+; Source: Microchip AN591, https://www.sm0vpo.com/_pdf/Processor_Memory/PIC1617/MIDRANGE/00591A.PDF
+; A's queue: command, then the bytes for listen (select 1 = last byte). B's queue: answers (select 1 = last byte), empty = silence.
+.name Apple Desktop Bus
+.param REST = 2000              ; us between two commands
+.pins d
+.od d
+.idle1 d
+.pre CLK/1000000-1
+.time att = 800
+.time rest = REST
+.timeout 400
+.tag cmd 0
+.tag listen 1
+.tag talk 2
+.tag end 3
+.tag silence 4                  ; no answer
+        jnot tmo start
+        sys frame
+        push imm=0 tag=silence
+start:  load A fifo wait
+        edge A d 0 @rest
+        edge A d 1 @att
+        set l0 8
+        edge A d 0 @70
+        jmp c1
+c:      edge A d 0 @100
+c1:     bit A:d @35
+        get A:d @50
+        edge A d 1 keep @65
+        loop l0 c
+        push r0 tag=cmd
+        edge A d 0 @100         ; stop bit
+        edge A d 1 @65
+        jr r0 0x0C 0x0C talk
+        jrn r0 0x0C 0x08 start
+        edge A d 0 @200         ; listen: start bit
+        edge A d 1 keep @35
+l1:     load A fifo wait
+        set l0 8
+        edge A d 0 @100         ; the first bit of a byte, or the stop bit
+        bit A:d @35
+        get A:d @50
+        edge A d 1 keep @65
+        jif roleA l2
+        sys track=d
+        tick @190
+        sys untrack
+        jif long@190 end        ; nothing more: it was the stop bit
+        loop l0 l4
+l2:     loop l0 l3
+l3:     edge A d 0 @100
+l4:     bit A:d @35
+        get A:d @50
+        edge A d 1 keep @65
+        loop l0 l3
+        push r0 tag=listen
+        jnot roleA l1
+        jnot sel0 l1
+        edge A d 0 @100
+        edge A d 1 @65
+        jmp end
+talk:   edge B d 0 rdy tmo @200 ; start bit, or silence
+        edge B d 1 keep @35
+t1:     load B fifo wait
+        set l0 8
+        edge B d 0 @100
+        bit B:d @35
+        get B:d @50
+        edge B d 1 keep @65
+        jif roleB t2
+        sys track=d
+        tick @190
+        sys untrack
+        jif long@190 end
+        loop l0 t4
+t2:     loop l0 t3
+t3:     edge B d 0 @100
+t4:     bit B:d @35
+        get B:d @50
+        edge B d 1 keep @65
+        loop l0 t3
+        push r1 tag=talk
+        jnot roleB t1
+        jnot sel0 t1
+        edge B d 0 @100
+        edge B d 1 @65
+end:    push imm=0 tag=end
+        jmp start

@@ -49,8 +49,8 @@ class Rig:
         for _ in range(3): s.f.step(s.b['f_cs'], s.b['f_ck'], s.b['f_di']); s.b.ext('f_do', s.f.out)
     def set(s, n, v): s.b.ext(n, v); s.sync()
     def wait(s, ns): s.b.run(ns / 1000)
-    def xfer(s, tx, n=0, mhz=20.0, bits=None):
-        """one frame: send tx, then read n bytes. bits: stop early"""
+    def xfer(s, tx, n=0, mhz=20.0, bits=None, pause=51):
+        """one frame: send tx, then read n bytes. bits: stop early. pause: ns with cs_n high afterwards"""
         h = 500 / mhz; out = []; s.set('c_ck', s.mode3); s.wait(h); s.set('c_cs', 0); s.wait(h + s.r.random() * 9); k = 0
         for v in list(tx) + [0] * n:
             got = 0
@@ -61,7 +61,7 @@ class Rig:
                 s.set('c_di', v >> i & 1); s.wait(h); got = got << 1 | s.b['c_do']; s.set('c_ck', 1); s.wait(h)
                 if not s.mode3: s.set('c_ck', 0)
             out.append(got)
-        s.wait(h); s.set('c_cs', 1); s.wait(h); return out[len(tx):]
+        s.wait(h); s.set('c_cs', 1); s.wait(pause); return out[len(tx):]
 
 SAFE = [0x03, 0x0B, 0x05, 0x9F, 0x06, 0x04, 0x02, 0x20]
 def closed():
@@ -89,13 +89,13 @@ def storm(seed, n=700):
     r = random.Random(seed); g = Rig(seed); err = []; blocked = 0
     for k in range(n):
         if k % 50 == 0:
-            allow = r.sample(range(256), r.choice([1, 20, 128, 250])); chk = r.sample(allow, min(len(allow), r.randrange(5))); reg = r.getrandbits(16); g.mode3 = r.randrange(2)
-            g.set('c_ck', g.mode3); g.c.gate(1, allow=allow, checked=chk, region=reg); g.c.gatelog()
+            allow = r.sample(range(256), r.choice([1, 20, 128, 250])); chk = r.sample(allow, min(len(allow), r.randrange(5))); reg = r.getrandbits(16); fine = r.randrange(2); g.mode3 = r.randrange(2)
+            g.set('c_ck', g.mode3); g.c.gate(1, allow=allow, checked=chk, region=reg, fine=fine); g.b.run(0.2); g.c.gatelog()
         c = r.choice([r.randrange(256), r.choice(allow), r.choice(chk or allow)]); tx = [c] + [r.randrange(256) for _ in range(r.randrange(7))]; cut = r.randrange(1, 8 * len(tx) + 1) if r.random() < .3 else 8 * len(tx)
         g.xfer(tx, mhz=r.uniform(1, 50), bits=cut)
         want = cut
         if cut >= 8 and c not in allow: want = 7
-        elif cut >= 16 and c in chk and not reg >> (tx[1] >> 4) & 1: want = 15
+        elif cut >= 16 and c in chk and not reg >> (tx[1] >> (2 if fine else 4) & 15) & 1: want = 15
         blocked += want != cut; seen = int(''.join(f'{v:08b}' for v in tx)[:want], 2)
         have = 0
         for v in g.f.by: have = have << 8 | v
@@ -118,6 +118,10 @@ def switching():
     g.set('c_cs', 0); g.wait(h); g.c.gate(1, allow=SAFE)                           # opening in the middle of a frame
     for i in range(8): g.set('c_di', 0x9F >> 7 - i & 1); g.wait(h); g.set('c_ck', 1); g.wait(h); g.set('c_ck', 0)
     check('opening waits for the end of the frame', g.f.bits, 8); g.set('c_cs', 1); g.wait(h); check('then it is open', g.xfer([0x9F], 3), Flash.ID)
+    g.b.run(0.3); g.c.gatelog(); g.xfer([0x9F], 3, pause=0); r1 = g.xfer([0x9F], 3); r2 = g.xfer([0x9F], 3); g.b.run(0.3)
+    check('a pause of 25 ns is too short: the next frame is stopped, the one after it passes', (r1, r2, g.c.gatelog()), ([255] * 3, Flash.ID, [('pass', 0x9F), ('TIME', 0x9F), ('pass', 0x9F)]))
+    g.set('c_cs', 0); g.wait(h); [(g.set('c_di', 0x05 >> 7 - i & 1), g.wait(h), g.set('c_ck', 1), g.wait(h), g.set('c_ck', 0)) for i in range(4)]; n = g.f.bits
+    g.c.write(2, 3, 2); g.b.run(1); check('mode 2 waits for the end of the frame', (n, g.b['f_cs']), (4, 0)); g.set('c_cs', 1); g.wait(h)
     g.c.write(2, 3, 2); g.b.run(1); check('mode 2: the flash pins belong to the cores, the filter is off', g.xfer([0x9F], 3) != Flash.ID, True)
 
 if __name__ == '__main__':

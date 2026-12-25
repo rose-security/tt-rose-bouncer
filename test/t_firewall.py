@@ -65,6 +65,25 @@ def run(seed, n=60):
     check(f'seed {seed}: {n} transfers, {stopped} forbidden; the target never sees a forbidden byte, allowed ones arrive bit for bit', err[:3], [])
     check('  no wire fights', b.fights, 0)
 
+def reads(seed, n=60):
+    """bytes from the target: after a forbidden one the controller gets nothing more, and the target's transfer ends with "no acknowledge" and a STOP"""
+    r = random.Random(seed); p = M.prog('i2c'); err = []; stopped = 0; bans = [(r.randrange(256), r.choice([0xFF, 0xF8, 0x3C])) for _ in range(2)]
+    b, a, mid, t, la, lb, x, y = M.bus(p, ['sda', 'scl'], rules=[('deny', 'rdata', *z) for z in bans])
+    b.rise(250, 'sda_a', 'scl_a', 'sda_b', 'scl_b'); t.load(0, p, B, y, rules=[('allow', 'addr', 0xA0, 0xFE)]); t.start(0); a.start(0); b.run(20)
+    for k in range(n):
+        b.clear(); data = [r.choice([r.randrange(256), *((v & m) | (r.randrange(256) & ~m & 255) for v, m in bans)]) for _ in range(r.randrange(1, 5))]
+        no = next((i for i, d in enumerate(data) if any(d & m == v & m for v, m in bans)), None); stopped += no is not None
+        t.send(0, *data); a.send(0, 0xA1, *[0] * (len(data) - 1), 0xFF, (2, 0)); b.run(60 + 28 * (len(data) + 2)); mid.recv(0); a.recv(0); t.recv(0); t.write(1, 7, 0)      # what the target has not sent any more
+        L, _ = read(b, 'sda_a', 'scl_a'); R, tm = read(b, 'sda_b', 'scl_b'); L, R = [norm(z) for z in L], [norm(z) for z in R]
+        full = ['S', (0xA1, 0), *((d, int(i == len(data) - 1)) for i, d in enumerate(data)), '0', 'P']
+        if no is None: w = l = full
+        else: w = ['S', (0xA1, 0), *((d, 0) for d in data[:no]), (data[no], 1), '0', 'P']; l = [*full[:3 + no], *((255, int(i == len(data) - 1)) for i in range(no + 1, len(data))), '0', 'P']
+        if R != [w]: err.append((k, [hex(d) for d in data], no, 'target', R, [w]))
+        if L != [l]: err.append((k, [hex(d) for d in data], no, 'controller', L, [l]))
+        if tm['low'] < 1300 or tm['high'] < 600 or tm['hold'] < 600 or tm['setup'] < 600: err.append((k, 'too fast for 400 kHz parts', tm))
+    check(f'seed {seed}: {n} reads, {stopped} with a forbidden byte; nothing after it arrives, and the target is free again', err[:3], [])
+    check('  no wire fights', b.fights, 0)
+
 if __name__ == '__main__':
-    for s in range(1, 1 + int(sys.argv[1]) if len(sys.argv) > 1 else 7): run(s)
+    for s in range(1, 1 + int(sys.argv[1]) if len(sys.argv) > 1 else 7): run(s); reads(s)
     print(f'failures: {bad}'); sys.exit(bad > 0)

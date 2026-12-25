@@ -1,4 +1,4 @@
-# Bouncer: chip specification v1
+# Bouncer: chip specification
 
 Bouncer is a protocol chip. One program describes a protocol once. The same program can then play either side,
 listen, or **sit in the middle and block what the rules forbid**. A separate fast gate does the same for SPI flash
@@ -17,9 +17,13 @@ cycle, so the new value is visible in the next cycle. All arithmetic is unsigned
 | uo[4], uo[5], uo[6], uo[7] | gate out: cs_n, sck, mosi to the flash; miso to the controller |
 | uo[1] | irq |
 | uio[7:0], ui[7:3], uo[7:2] | protocol pins (ui[6:3] and uo[7:4] only while the gate is in mode 2) |
+| ui[3], ui[4], ui[5] | RMII port X in: rxd0, rxd1, crs_dv |
+| ui[6], ui[7], uio[0] | RMII port Y in: rxd0, rxd1, crs_dv. 10BASE-T in: ui[7] |
+| uo[2], uo[3], uo[4] | RMII port X out: txd0, txd1, tx_en. 10BASE-T out: uo[2] = p, uo[3] = m |
+| uo[5], uo[6], uo[7] | RMII port Y out: txd0, txd1, tx_en |
 
 **Physical pin index** (4 bits): 0-7 = uio[i] (in and out). 8-15 = reads ui[i-8], writes uo[i-8].
-A core cannot write uo[0] or uo[1]. While the gate is not in mode 2, a core cannot write uo[7:4]. Those writes are ignored.
+A core cannot write uo[0] or uo[1]. While the gate is not in mode 2, a core cannot write uo[7:4]. Those writes are ignored. The Ethernet block (section 11) takes its output pins away from the cores and the gate while it is switched on: uo[4:2] with RMII, uo[7:5] with the firewall, uo[3:2] with 10BASE-T.
 
 All inputs pass two flip-flops: `s1 := pad`, `s2 := s1`. Reset value of both is 0. Cores read `s2` only. The host reads the pins uo through two flip-flops as well (`u2`), because the gate passes a foreign clock on to them.
 
@@ -38,12 +42,13 @@ All inputs pass two flip-flops: `s1 := pad`, `s2 := s1`. Reset value of both is 
 | PRE | 8 | 0 | timer prescale |
 | CRC, POLY | 32 | 0 | left-aligned CRC register and polynomial |
 | LTAB, LCFG | 16, 8 | 0 | line-code table, line options |
-| PINS | 12 | 0 | od[3:0] = [3:0], take = [4], str[3:0] = [11:8]; bits [7:5] are not used |
+| PINS | 16 | 0 | od[3:0] = [3:0], take = [4], str[3:0] = [11:8], guard[3:0] = [15:12]; bits [7:5] are not used |
 | lpb, lv, run, cb, stf | 1,1,3,4,1 | 0 | line state: previous data bit, last level, run length, chip buffer, "last bit was a stuff bit" |
 | trk, tp | 1, 2 | 0 | edge tracking on, tracked pin |
 | bo, ph | 1, 2 | 0 | MID relay (section 4): owner of the last BIT (0 = A, 1 = B), phase of the current relay |
 | fy | 1 | 0 | "facing Y": this endpoint works on side Y instead of side X (after a takeover) |
 | lost, lerr, eop, tmof, blocked, alert, ovf, halted | 1 each | 0 | flags |
+| late | 1 | 0 | a strict instruction started late (section 3); only a new start of the core clears it |
 | xd, xv, yd, yv | 4 each | 0 | per logical pin and side: driving, value |
 | dir, blank | 2x4, 2x4 | 0 | MID forward direction per logical pin: 0 none, 1 X to Y, 2 Y to X; blanking counter |
 | lxp, lyp | 4 each | 0 | lx, ly of the previous cycle (updated every cycle) |
@@ -83,6 +88,10 @@ EDGE or TICK with `keep` completes. Reset of a core is not an event (T starts at
 
 **ts** (9 bits): ts[8] = 0: the number ts[7:0]. ts[8] = 1: K[ts[1:0]] >> ts[3:2].  "due" below: `tgo = (T >= ts)`.
 
+**Strict** instructions. A mark bit says "this may never start late": EDGE [17] (it only counts for me(O)), TICK [17], BIT [15], GET [12], DRV [20]. If such an instruction executes its first cycle
+in cycle e with T > ts, then late := 1. The instruction itself runs as usual. In cycle e+1 the core still executes, but at its end all pins on both sides are released, dir := 0, blank := 0, halted := 1 and alert := 1.
+So a program that misses its time never goes on talking: it lets go of the wires and reports itself. A wait that starts in time and ends late because of the other side (clock stretching, an empty FIFO) is not late.
+
 ## 4. Owners
 O (2 bits): 0 = A, 1 = B, 2 or 3 = ANY. `me(O)` is true when role = A and O = A, or role = B and O = B.
 near(O) for MID: X if O = A or ANY, Y if O = B. far is the other side.
@@ -109,6 +118,19 @@ complete, and until the program has judged it. If bo != O the data comes from th
 - far first, EDGE v = 0: when the near value = 0: drive 0 on both sides, dir[p] := 0, done.
 - far first, EDGE v = 1: when tgo: release the far side, dir[p] := 0; if also the far value = 1: release the near side; if also the near value = 1: done.
 
+**Guarded pins.** guard[p] = 1 (PINS[12+p]) says: this wire belongs to the controller, and nobody may move it unseen. Pin 0 is meant to be the select wire, the others are clocks. The rules hold in
+every role but A, always on the X side, while the core executes. "Rests" = has its idle level. A pin "moves" in a cycle where lx[p] != lxp[p].
+1. A guarded pin moves and the instruction of this cycle does not look at it: a **hit**. EDGE looks at p; CHOICE looks at p, and also at q if p does not have its value yet (both only with O = A or ANY);
+   `frame` looks at all pins if guard[0] = 1. Pins 1 to 3 may move while the select wire rests (guard[0] = 1, and pin 0 rests now and rested in the cycle before).
+2. Pin 0 is guarded and leaves its rest while another guarded pin does not rest: a hit.
+3. MID, any pin guarded: a GET with an A part fires on a pin with dir = X to Y, and that pin has moved since the last EDGE or CHOICE was done (the cycle of that edge and the cycle of the GET count too): a hit.
+   The target samples at the clock edge and MID a little later: without this rule they could read different bits.
+4. `frame` with guard[0] = 1 and a configured role other than A is not done while pin 0 does not rest. Its actions happen in every cycle, but in MID blocked := 1 instead of 0.
+
+A hit in cycle c: in MID blocked := 1 and alert := 1 (all pins are released at the end of c). In cycle c+1 the instruction still executes, but at its end the program starts again as after a timeout:
+all pins released on both sides, dir := 0, blank := 0, ph := 0, tmof := 1, a timer event, jump to address 0. So a broken frame is over for the middle at the moment it is over for the target, and the program is in
+step again at the next frame. The price: the select wire has to rest long enough for the program to come back to `frame` (about 10 clocks), or the next frame is cut too.
+
 While blocked = 1 (or it becomes 1 in this cycle), the configured role is MID, and fy = 0 (and it does not become 1 in this cycle), all d := 0 and all v := idle at the end of every cycle, whatever the instruction did.
 dir and blank still update.
 
@@ -120,10 +142,10 @@ Independent actions, all in one cycle: [0] halt, [1] frame, [2] alert := 1, [3] 
 cb := 0), [6] trk := 1 and tp := [9:8], [7] trk := 0, [10] release all pins on both sides and dir := 0, blank := 0, [11] L1 := r0[7:0] (& 0F if [13]), [12] L1 := r1[7:0] (& 0F if [13]),
 [14] timer event, [15] listen, [16] CRC step with the bit r0[0] (its value before this instruction), [17] L1 := O (& 0F if [13]), [18] K0 := TC.
 listen: role := MON, fy := 0, release all pins on both sides, dir := 0, blank := 0.
-frame: role := configured role, fy, blocked, lost, lerr, eop, tmof, stf, rep, mod := 0. halt: the core stops executing (halted := 1), pins keep their state, forwarding goes on.
+frame: role := configured role, fy, blocked, lost, lerr, eop, tmof, stf, rep, mod := 0 (with a guarded select wire: section 4, guarded pins, rule 4). halt: the core stops executing (halted := 1), pins keep their state, forwarding goes on.
 If [6] and [7] are both set, [7] wins. Of [11], [12] and [17], [17] wins, then [12]. If [1] and [15] are both set, [15] wins for role.
 
-### 1 EDGE: [27:26] O, [25:24] p, [23] v, [22] rdy, [21] tmo, [20] keep, [19:18] lp, [16:9] tgt, [8:0] ts
+### 1 EDGE: [27:26] O, [25:24] p, [23] v, [22] rdy, [21] tmo, [20] keep, [19:18] lp, [16:9] tgt, [17] strict, [8:0] ts
 - me(O): when tgo, and (rdy = 0 or the TX FIFO is not empty): drive p on X with v. Done in that cycle, except when od[p] = 1 and v = 1: then done only when also lx[p] = 1 in that cycle.
 - other endpoint: release p on X every cycle; done when lx[p] = v.
 - MID, str[p] = 0, O = A or B: setdir(p, O) every cycle; done when the near value = v and, at the start of the cycle, dir[p] already had the wanted direction and blank[p] = 0 (so the core never takes its own old level for the other party's edge).
@@ -135,10 +157,10 @@ If [6] and [7] are both set, [7] wins. Of [11], [12] and [17], [17] wins, then [
 **Loop rule** (EDGE, TICK, and JMP conditions 1 and 2). lp = 1 uses L0, lp = 2 uses L1, 0 or 3: no loop. If stf = 1: stf := 0 and jump to tgt without counting.
 Else if L = 1: L := 0, continue. Else L := L-1 (0 wraps to 255) and jump to tgt.
 
-### 2 TICK: [20] keep, [19:18] lp, [16:9] tgt, [8:0] ts
+### 2 TICK: [20] keep, [19:18] lp, [17] strict, [16:9] tgt, [8:0] ts
 Done when tgo or on a track event (section 6). On done: as EDGE.
 
-### 3 BIT: [27] ae, [26:25] ap, [24] be, [23:22] bp, [21] line, [20:19] chip, [18] diff, [17] crc, [16] raw, [8:0] ts
+### 3 BIT: [27] ae, [26:25] ap, [24] be, [23:22] bp, [21] line, [20:19] chip, [18] diff, [17] crc, [16] raw, [15] strict, [8:0] ts
 Waits for tgo, then in that cycle, for owner A with pin ap if ae, and for owner B with pin bp if be (if both name the same pin, B's action wins):
 - me: drive p on X with val; if diff also drive p^1 with ~val.
 - other endpoint: release p (and p^1 if diff) on X.
@@ -147,7 +169,7 @@ Waits for tgo, then in that cycle, for owner A with pin ap if ae, and for owner 
 val: db = crc ? CRC[31] ^ crcinv : O[7]. If line and not raw and due: db = stype ? 0 : ~lpb. If line: c = LTAB[{lpb, db, chip}], val = toggle ? lv ^ c : c. Else val = db.
 due = (stuffN != 0) and (run >= stuffN).
 
-### 4 GET: [27] ae, [26:25] ap, [24] be, [23:22] bp, [21] line, [20:19] chip, [18] diff, [17] crcx, [16] raw, [15] lst, [14] fold, [13] arb, [8:0] ts
+### 4 GET: [27] ae, [26:25] ap, [24] be, [23:22] bp, [21] line, [20:19] chip, [18] diff, [17] crcx, [16] raw, [15] lst, [14] fold, [13] arb, [12] strict, [8:0] ts
 Waits for tgo, then in that cycle. For each enabled owner O with pin p, the bit b(O) is:
 - me and arb = 0: xv[p]. me and arb = 1: lx[p]; if it differs from xv[p]: **lost**: lost := 1, role := MON, release all pins on X.
 - other endpoint: lx[p].
@@ -193,7 +215,7 @@ Jump if ((r ? r1 : r0)[7:0] & mask) = (val & mask), xor inv.
 0-3 K0..K3, 4 TMO, 5 PRE, 6 L0, 7 L1, 8 CRC[31:16], 9 CRC[15:0], 10 POLY[31:16], 11 POLY[15:0], 12 LTAB, 13 LCFG, 14 PINS, 15 nothing.
 SET PRE takes effect for the comparison pc_cnt = PRE from the next cycle on.
 
-### 11 DRV: [27:26] O, [25:24] p, [23:22] a, [21] solo, [8:0] ts
+### 11 DRV: [27:26] O, [25:24] p, [23:22] a, [21] solo, [20] strict, [8:0] ts
 Waits for tgo. me(O): a = 0/1 drives p on X, a = 2 or 3 releases it. Other endpoint: release p on X. MID: setdir(p, O). No event. If solo = 1, only me(O) acts; everybody else (MID too) only waits for tgo.
 
 ## 6. Tracking
@@ -209,31 +231,44 @@ it is suppressed for A and B while they drive the tracked pin on their own side.
 | 1 | {core, 4'b0, reg[3:0]} | see below | see below |
 | 2 | reg | see below | see below |
 
-Space 1 (a[7:4] is ignored): 0 {idle[3:0], 2'b00, role[1:0]}, 1 MAPX (20), 2 MAPY (20), 3 TAGEN (16), 4 write: TX push {sel[9:8], data[7:0]} (ignored if full), 5 read: RX pop {valid[16], viol[13], blocked[12], tag[11:8], data[7:0]} (0 if empty), 13 read: the item after the first one in the same format, nothing is popped, 6 status read; any write clears alert and ovf (a flag that is set in the same cycle stays set),
+Space 1 (a[7:4] is ignored): 0 {idle[7:4], chain[2], role[1:0]}, 1 MAPX (20), 2 MAPY (20), 3 TAGEN (16), 4 write: TX push {sel[9:8], data[7:0]} (ignored if full), 5 read: RX pop {valid[16], viol[13], blocked[12], tag[11:8], data[7:0]} (0 if empty), 13 read: the item after the first one in the same format, nothing is popped, 6 status read; any write clears alert and ovf (a flag that is set in the same cycle stays set),
 7 write: empty both FIFOs, 8-11 rules {en[21], deny[20], tag[19:16], mask[15:8], value[7:0]}. Host registers and FIFO pointers reset to 0.
+**Chain.** With chain = 1 the reports of core c do not go to its own RX FIFO. Two cycles later they are pushed into the TX FIFO of core c+1 (core 3: of core 0) as {sel = tag[1:0], data}. So two programs work together without the host, for example a receiver at one speed and a sender at another one. A report with viol = 1 or blocked = 1 is dropped. If the next core's queue is full, the report is lost and ovf of core c is set. A push from the chain wins over a write from the host in the same cycle, so the host should not write to a queue that is fed by a chain.
 TX FIFO: 8 entries. RX FIFO: 16 entries. An item written in cycle c can be popped from c+1.
-Status: {TX count[27:24], RX count[20:16], run[15], halted[14], ovf[13], alert[12], tmof[11], eop[10], lerr[9], lost[8], blocked[7], role[6:5]}.
+Status: {TX count[27:24], RX count[20:16], run[15], halted[14], ovf[13], alert[12], tmof[11], eop[10], lerr[9], lost[8], blocked[7], role[6:5], late[4]}.
 Space 2: 0 RUN mask (r/w; a core restarts only on a 0 to 1 change), 1 read {u2 uo[7:0], uio_oe[7:0], s2 ui[7:0], s2 uio[7:0]}, 2 read ID 0x424E4331, 3 GATE mode (2 bits, r/w), 4 write: shift 32 bits into the gate's allow map, 5 address-checked commands (4 x 8, r/w),
-6 {checkmask[19:16], region map[15:0]} (r/w), 7 read: gate log pop {lost[17], valid[16], verdict[9:8], cmd[7:0]}.
-irq = any core has (alert or RX not empty), or the gate log is not empty.
+6 {fine[20], checkmask[19:16], region map[15:0]} (r/w), 7 read: gate log pop {lost[17], valid[16], verdict[9:8], cmd[7:0]}.
+Space 3: Ethernet and guard, sections 11 and 12.
+irq = any core has (alert or RX not empty), or the gate log is not empty, or an Ethernet frame waits in memory. It comes from a flip-flop, one cycle later.
 
 ## 8. Host port
-SPI mode 0, sampled by clk, sck at most clk/8. Header 16 bits, MSB first: {write, space[2:0], a[11:0]}. Writes: 32-bit words follow. Reads: 8 dummy bits, then 32-bit words.
+SPI mode 0, sampled by clk, sck at most clk/8. Header 16 bits, MSB first: {write, space[2:0], a[11:0]}. Writes: 32-bit words follow. Reads: 8 dummy bits, then 32-bit words. After a rising edge of sck the chip changes miso 3 to 4 cycles later, so the bit is ready long before the next rising edge. Tested: clk = 60 MHz, sck = clk/8, and an answer that reaches the host up to 40 ns late.
 **Two items per word.** A word read from space 1 register 5 holds two records of 16 bits, the older one first: {valid, 0, viol, blocked, tag, data}. The records are popped when the first bit of that
 word is read. A word written to space 1 register 4 always pushes its low half {sel[9:8], data[7:0]}; if bit 31 is 1, the high half {1, sel[25:24], data[23:16]} is pushed first.
 The address goes up by one per word, except for space 1 registers 4 and 5 and space 2 registers 4 and 7.
 
 ## 9. The gate
 Sits between an SPI controller and a flash chip (SPI modes 0 and 3). Runs on the controller's clock, not on clk.
-Modes: 0 **closed** (reset value: flash cs_n = 1, sck = 0, mosi = 0, miso to the controller = 1), 1 **filter**, 2 **off** (the pins belong to the cores), 3 closed.
-Going into or out of mode 1 only takes effect while the controller's cs_n is high.
+Modes: 0 **closed** (reset value: flash cs_n = 1, sck = 0, miso to the controller = 1), 1 **filter**, 2 **off** (the pins belong to the cores), 3 closed.
+Going into or out of mode 1 only takes effect while the controller's cs_n is high. Mode 2 gives the pins to the cores when the running frame has ended.
 
-In filter mode:
-- cs_n and mosi pass straight through. sck passes through one clock-gate cell. miso passes straight back. No flip-flop is in these paths.
-- The 8 bits after cs_n falls are the command. The 8th clock pulse reaches the flash only if allow[command] = 1. If not, sck to the flash stays low until cs_n rises. A flash ignores a 7-bit command.
-- If the command is allowed and equals an enabled address-checked command, the next 8 bits are the top address byte. The 16th clock pulse reaches the flash only if region[address byte bits 7:4] = 1.
-- Each finished command is logged: verdict 0 passed, 1 command blocked. A blocked address adds a second entry with verdict 2. The log holds 4 entries; new ones are dropped when it is full. Then the next read has lost = 1.
+What it does in filter mode:
+- The 8 bits after cs_n falls are the command. The 8th clock pulse reaches the flash only if allow[command] = 1. If not, sck to the flash stays low until the next pause. A flash ignores a 7-bit command.
+- If the command is allowed and equals an enabled address-checked command, the next 8 bits are the top address byte. The 16th clock pulse reaches the flash only if region[address bits 23:20] = 1. With fine = 1 the index is address bits 21:18 (blocks of 256 KB, for flash chips up to 4 MB; bits 23:22 are not looked at).
+- Each finished command is logged: verdict 0 passed, 1 command blocked. A blocked address adds a second entry with verdict 2. Verdict 3: a frame was stopped because of bad timing (below). The log holds 4 entries; new ones are dropped when it is full. Then the next read has lost = 1.
 - allow[] is a 256-bit shift register: a write shifts left by 32 and puts the new word at [31:0]. So the first word written ends up at allow[255:224]. It must be loaded while the gate is closed, and so must registers 5 and 6.
+
+How a frame passes. "Cell" is the delay of one delay cell, 0.25 to 0.6 ns depending on temperature and voltage:
+- mosi goes through one latch. It closes with the rising edge of sck and opens 3 cells after the delayed clock has fallen. **The gate and the flash both read what this latch holds**, so they cannot disagree about a bit.
+- sck to the flash is sck 6 cells later, through one clock-gate cell. In these 6 cells the latch closes and the next clock pulse is judged. The counters run on the same clock, about 2.5 cells later.
+- miso passes straight back. For reading, the flash's answer comes back later: the gate adds about 5 ns in total (typical; 3 ns fast, 8 ns slow). At 50 MHz a clock pulse is 10 ns long, so a fast controller has to sample miso later than usual. Many have a setting for this.
+
+A controller that keeps to the data sheets of flash chips is never stopped. It has to give: cs_n high for three edges of clk and 6 ns more (56 ns at 60 MHz), cs_n low 6 ns before the first rising edge of sck, mosi steady 2 ns before the rising edge, sck low and high for 8 ns or more each (up to 50 MHz).
+
+**Bad timing** stops the frame until the next pause, and is logged once with verdict 3. It is one of these: a pause that was too short; a clock pulse that the gate has counted but that is not on the flash's clock wire; a pulse that was too short; a first pulse too soon after cs_n; mosi that was not steady while the command or the checked address byte came in. If the last clock pulse of an allowed command is itself the bad one, the log first says "passed" and then, with the same command, verdict 3: the flash did not get this command. A command that the flash holds is always in the log, as long as the log is not full.
+`formal/gate.v` proves for every waveform on the three wires that the flash never holds a complete forbidden command. It assumes a flash that reads a bit correctly if mosi has been steady for 6 cells before the clock edge (1.5 ns when the chip is cold and fast, 3.6 ns when it is hot and slow). The promises about delays that the proof needs are checked in the finished layout by `tools/gate_sta.py`.
+
+Commands that must not be in the allow list, because later frames would no longer start with a command on one wire: those that switch the flash to 2 or 4 wires for commands (38, on some chips 35), to 4-byte addresses (B7) if addresses are checked, and to "continuous read" (often BB, EB, E7).
 
 ## 10. Settled questions
 Points where an earlier draft of this file was unclear. (1) Forwarding runs while a core is halted and during jump bubbles, not while run = 0. (2) The timer goes on while halted.
@@ -241,3 +276,49 @@ Points where an earlier draft of this file was unclear. (1) Forwarding runs whil
 (5) With lp = 0 or 3 the loop rule does nothing, stf keeps its value. (6) If the A and B pins of a BIT overlap (also through p^1), only B's action happens on that pin.
 (7) CHOICE as MID with str[p] = 1, v = 1 and outcome 0 completes and drives nothing. (8) With arb and both ae and be, both bits are checked for a lost arbitration, also when line = 1.
 (9) A write to a program word, and a program read, need run = 0; halted is not enough. (10) Cores can read ui[6:3] in every gate mode.
+
+## 11. Ethernet
+Two speeds: 100 Mbit/s with RMII (clk is the 50 MHz reference clock of the external PHY) and 10BASE-T without a PHY chip (Manchester code, clk nominally 60 MHz).
+Frames live in the memories of **stopped** cores. Word address = {core[1:0], word[7:0]}, so four stopped cores give one buffer of 4 KB, and a core that runs keeps its memory for itself. The host comes first
+at the memory, then the receiver, then the sender. All registers are in space 3 (a[3:0]); reads of other addresses give 0; reset values are 0 except register 7.
+
+| Reg | Write | Read |
+|---|---|---|
+| 0 CTRL | [1:0] mode: 0 or 3 off, 1 RMII, 2 10BASE-T. [2] receive on. [3] firewall (RMII only). [4] keep frames with a wrong checksum. [5] take the RMII inputs at the falling edge of clk. [6] receive from port Y instead of X. [7] send link pulses (10BASE-T). [8] the 10BASE-T input is inverted | same |
+| 1 RING | {last[25:16], base[9:0]}: the receive buffer is the words base..last, used in a circle. Writing empties it: the read and write pointers := base | same |
+| 2 PTR | [9:0] read pointer: the host has read everything before this word | {write pointer[25:16], read pointer[9:0]}. Equal = empty |
+| 3 SEND | {bytes[26:16], word[9:0]}: send this frame. Ignored if busy, if bytes = 0, with the firewall on, or while the mode is off | {underrun[1], busy[0]} |
+| 4 COUNT | any write clears | {good[31:24], dropped[23:16], stopped X to Y[15:8], stopped Y to X[7:0]}; each stops at 255 |
+| 5 WIN | one byte per core: {Y to X[7], X to Y[6], base[5:0]} | same |
+| 6 GUARD | section 12 | section 12 |
+| 7 RATE | {clocks per half bit[15:12], phase step[11:0]}. Reset value 0x32AB: 3 clocks, 683/4096 bit per clock = 60 MHz | same |
+
+**A frame in memory**: a header word {1, checksum right[30], stopped by the firewall[29], port[28], 0[27:11], bytes[10:0]}, then the bytes, four in a word, the first one in the top bits, the last word filled up with zeros. bytes counts the checksum too.
+The write pointer moves when the whole frame is there. A frame that does not fit, and a frame with a wrong checksum unless CTRL[4] = 1, leaves no trace except in the counter `dropped`. The ring always keeps one word free.
+
+**Receiver, RMII**: carrier, then zeros, then 01 dibits, then 11 (the start of the frame), then data. crs_dv may start at any time and may toggle at the end of the frame: a dibit counts if crs_dv is 1 with it or one clock later.
+**Receiver, 10BASE-T**: the line is sampled at both clock edges. A phase loop follows the edges, quickly in the first 15 and slowly afterwards. Three bits without an edge end the frame. A rate other than 60 MHz needs register 7: step = 4096 * 10 / MHz.
+**Sender**: 7 bytes 0x55, 0xD5, the bytes, the checksum, then a gap of 96 bits or more. It never adds bytes: the host sends 60 bytes or more. If the core that owns the first word is running, the sender waits (busy = 1) until it is stopped; a check (section 12) does the same. If a later word of the frame is not there in time (the core was started), the frame is cut off and underrun = 1 until the next start.
+10BASE-T: first half of a bit = inverted value, second half = value, on p, and m = ~p. After the frame p = 1, m = 0 for six half bits (300 ns), then both 0. Link pulse: p = 1 for two half bits (100 ns), 2^20 clocks (17.5 ms) after the last frame or pulse.
+
+**Firewall** (CTRL[3] with RMII): everything that comes in on X goes out on Y and the other way round, 5 clocks (100 ns) later from pin to pin, bit by bit, without storing the frame. The 16 rules of the four cores (space 1, registers 8-11) judge the bytes 0..58 of each frame.
+A core's four rules see 16 bytes: tag = byte number - base of this core in WIN, for the directions that are enabled there. The meaning of the rules is the same as in PUSH: one hit of a deny rule stops the frame, and so does a byte whose tag has allow rules when none hits. Allow rules work together within one core.
+A stopped frame ends at once. It is always shorter than 64 bytes, so every receiver must throw it away. The host can watch one port at the same time (receive on): it gets the whole frame, also of a stopped one, with header bit 29.
+The firewall also stops every frame whose preamble holds anything but 01 dibits before 11, or whose 11 comes in the first half of a nibble. Otherwise another receiver could see the start of the frame at another place than the firewall.
+
+## 12. The guard: only checked programs may start
+Register 6 write: {arm[31], core[9:8], words[7:0]}: check the program of `words` words in this (stopped) core. The word after the program is its checksum: the CRC-32 of the program's bytes (first byte = top bits of word 0), stored so that the
+CRC over all bytes including it gives the usual constant: `byte-swapped zlib.crc32(program)`. The check takes 16 clocks per word. Ignored while the sender is busy. With words = 0 nothing is checked: this is the way to set `arm` alone.
+Register 6 read: {armed[31], busy[8], refused[7:4], pass[3:0]}.
+
+pass[core] := 1 if the checksum is right, nobody wrote into this core's memory during the check, and the program has a sound shape:
+1. it has at least one word, and every op is 0..11;
+2. every jump target (EDGE and TICK with lp = 1 or 2, JMP, JR) is smaller than `words`;
+3. a CHOICE has at least three words after it, and p and q are different;
+4. the last word is JMP with cond = 0 and inv = 0, or a SYS with halt.
+
+So a checked program can never leave itself. pass[core] := 0 at every write into the memory of this core, by the host or the Ethernet receiver, and at the start of a check. arm = 1 cannot be taken back except by a reset.
+While armed, a run bit only goes from 0 to 1 if pass = 1. A refused start sets refused[core]; a write to register 6 clears refused.
+The guard finds programs that were damaged on the way or written wrongly. It is not a signature: somebody who controls the host can compute the checksum of any program.
+
+Together with strict instructions (section 3) this gives two promises: a program that runs is the one that was checked, and a program that misses its time lets go of the wires.

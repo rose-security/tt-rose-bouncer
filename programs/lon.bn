@@ -1,0 +1,109 @@
+; LonWorks TP/FT-10 (building automation), 78.125 kbit/s: differential Manchester, on the data wire of the transceiver. A talks, B hears.
+; Every bit starts with an edge, a 0 has one more in the middle. Turning the wire over changes nothing.
+; Packet: ones (bit sync), one 0 (byte sync), header byte (priority, path, 6 bits backlog), network layer bytes, all highest bit first,
+; CRC-16 (x16+x12+x5+1, preset ones, inverted). The end is a code violation: no edge for more than 2 bits.
+; Source: https://www.rhyshaden.com/lonworks.htm (packet, code, end); CRC details:
+; https://github.com/izot/lon-stack-ex/blob/master/LonTalkStack/Source/Shared/LtCUtil.c ; line silent for 3 bits after a frame:
+; https://onlinedocs.microchip.com/oxy/GUID-174CB4CE-C435-49E8-BF01-3B8ABC11F056-en-US-8/GUID-B4366760-8379-4159-8947-A3315BBF060A.html
+; A's queue: bytes, then (1, 0) = end of packet. The program makes preamble and CRC. End 0 = good, 1 = wrong CRC.
+.name LonWorks
+.param BAUD = 78125
+.param SYNC = 3                 ; bytes of preamble: all ones, the last bit is the 0
+.pins d
+.idle1 d
+.line table=0x1313 toggle lv=1 crcinv
+.crc 16 0x1021
+.time bt = CLK / BAUD
+.time b34 = CLK / BAUD * 3 / 4
+.time b98 = CLK / BAUD * 9 / 8
+.tag data 0
+.tag end 1
+start:  sys frame line untrack
+        jnot roleA hunt
+w:      jnot txne w
+        sys event
+        set l1 SYNC
+p1:     load A imm=0xFF
+        jlast l1 p2
+        jmp p3
+p2:     load A imm=0xFE
+p3:     set l0 8
+p:      bit A:d line=0 @2
+        get A:d line=0
+        bit A:d line=1 @bt/2
+        get A:d line=1 last
+        tick @bt loop l0 p
+        loop l1 p1
+        set crc 0xFFFF0000
+        load A fifo wait
+by:     set l0 8
+b:      bit A:d line=0 @2
+        get A:d line=0
+        bit A:d line=1 @bt/2
+        get A:d line=1 last fold
+        tick @bt loop l0 b
+        push r0 tag=data
+        load A fifo wait
+        jnot sel0 by
+        set l0 16
+c:      bit A:d line=0 crc @2
+        get A:d line=0
+        bit A:d line=1 crc @bt/2
+        get A:d line=1 last crc fold
+        tick @bt loop l0 c
+        push r0h tag=data
+        push r0 tag=data
+        push imm=0 tag=end
+        tick @bt                ; no edge for 3 bits
+        tick @bt
+        tick @bt
+        drv A d z
+        tick @bt
+        jmp start
+
+hunt:   edge A d 1
+        edge A d 0
+        jnot long@b34 hunt      ; a level that lasted a whole bit: now I know where bits start
+        sys line
+x:      get A:d line=0 @bt/4
+        get A:d line=1 last @b34
+        jif lerr start
+        sys track=d             ; follow the edge at the start of the next bit, not the one in the middle
+        tick @b98
+        sys untrack
+        jr r0 1 1 x             ; the first 0 ends the preamble
+        set crc 0xFFFF0000
+ry:     set l0 8
+r:      get A:d line=0 @bt/4
+        get A:d line=1 last fold @b34
+        jif lerr fin
+        sys track=d
+        tick @b98
+        sys untrack
+        loop l0 r
+        push r0 tag=data
+        jmp ry
+; The wire is still, that reads as a 0. A good packet and one such 0 leave the CRC register at one fixed value; the next 16 steps
+; bring it to 0. With "crc" the CRC takes the inverted bit.
+fin:
+        get A:d line=0 raw last fold
+        get A:d line=0 raw last fold
+        get A:d line=0 raw last crc fold
+        get A:d line=0 raw last crc fold
+        get A:d line=0 raw last crc fold
+        get A:d line=0 raw last fold
+        get A:d line=0 raw last crc fold
+        get A:d line=0 raw last fold
+        get A:d line=0 raw last fold
+        get A:d line=0 raw last fold
+        get A:d line=0 raw last fold
+        get A:d line=0 raw last crc fold
+        get A:d line=0 raw last crc fold
+        get A:d line=0 raw last crc fold
+        get A:d line=0 raw last crc fold
+        get A:d line=0 raw last fold
+        jif crcok good
+        push imm=1 tag=end
+        jmp start
+good:   push imm=0 tag=end
+        jmp start

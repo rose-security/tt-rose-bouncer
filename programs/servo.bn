@@ -21,7 +21,8 @@ w:      tick @4 loop l1 w
         tick keep @rest
         jmp tx
 first:  edge A d 0
-rx:     edge A d 1
+rx:     sys frame
+        edge A d 1
         edge A d 0
         push tch tag=hi
         push tc tag=lo

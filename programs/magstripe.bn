@@ -1,0 +1,98 @@
+; Magnetic stripe cards, track 2 (ISO 7811): F2F code at the speed of the hand, characters of 5 bits. The read head's squared signal.
+; Every bit starts with an edge, a 1 has one more edge in the middle. 75 bits per inch, so 5 to 50 inches per second are 375 to 3750 bit/s.
+; Zeros, start sentinel 0xB, digits, separator 0xD, end sentinel 0xF, check digit (XOR of all digits), zeros. A digit is 4 bits, least significant first,
+; and odd parity. Receivers measure one of the zeros at the start and find the first 1. Later every bit edge sets their timers right.
+; Sources: https://dataip.co.uk/?p=71,
+; https://people.ece.cornell.edu/land/courses/ece4760/FinalProjects/s2009/hh236_qc36/hh236_qc36/references/99800004_103_magnetic_stripe_standards.pdf
+; A's queue: one digit per byte, from the start sentinel to the check digit. The chip makes and checks the parity. Reports: digit * 16.
+.name Magstripe
+.param BT = 1333                ; A's bit time in us (10 inches per second)
+.param ZEROS = 20               ; before and after the data, even
+.pins d
+.pre CLK/1000000-1
+.crc 1 1
+.line table=0x3131 toggle
+.time bt = BT                   ; receivers put here what they measured
+.time quiet = 8000              ; no bit is that long
+.tag digit 0
+.tag parity 1                   ; the parity was wrong
+.tag end 2                      ; the check digit has been read
+start:  sys frame
+        set l1 2
+        jnot roleA hunt
+s:      jnot txne s
+        set l0 ZEROS/2
+z:      edge A d 1 @bt
+        edge A d 0 @bt loop l0 z
+        tick @bt
+        sys line
+        jmp ch
+hunt:   drv A d z               ; (the middle starts to pass on the signal)
+        sys track=d
+y:      tick @quiet
+        jif long@quiet y
+        get A:d line=0 @20
+        tick @quiet             ; the time of one zero
+        jif long@quiet y
+        sys learn
+        sys untrack
+x:      sys clr0
+        set crc 0x80000000
+        get A:d line=0 @bt/4    ; look for the first 1
+        tick @bt/2
+        get A:d line=1 last fold @bt/4
+        sys track=d
+        tick @bt
+        sys untrack
+        jif lerr start
+        jr r0 1 0 x
+        set l0 3                ; the first bit of the start sentinel
+        jmp b
+ch:     load A fifo wait rev
+        sys clr0
+        set crc 0x80000000      ; odd parity
+        set l0 4
+b:      bit A:d line=0
+        get A:d line=0 @bt/4
+        tick @bt/2
+        bit A:d line=1
+        get A:d line=1 last fold @bt/4
+        jif roleA b1
+        sys track=d
+        tick @bt
+        sys untrack
+        jmp b2
+b1:     tick @bt/2
+b2:     loop l0 b
+        push r0 tag=digit rev
+        bit A:d line=0 crc
+        get A:d line=0 crc @bt/4
+        tick @bt/2
+        bit A:d line=1 crc
+        get A:d line=1 last crc fold @bt/4
+        jif roleA c1
+        sys track=d
+        tick @bt
+        sys untrack
+        jmp c2
+c1:     tick @bt/2
+c2:     jnot crcok bad
+        jif lerr bad
+        jlast l1 end            ; that was the check digit
+        jrn r0 0x1E 0x1E ch     ; (r0 = 4 bits and the parity)
+        set l1 1                ; end sentinel: one more
+        jmp ch
+bad:    push imm=0 tag=parity
+end:    push imm=0 tag=end
+        jnot roleA start
+        set l0 ZEROS
+t:      load A imm=0
+        bit A:d line=0
+        get A:d line=0 @bt/4
+        tick @bt/2
+        bit A:d line=1
+        get A:d line=1 last @bt/4
+        tick @bt/2 loop l0 t
+        tick @quiet
+        tick @quiet
+        jmp start

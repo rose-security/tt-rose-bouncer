@@ -1,0 +1,76 @@
+; SAE J1708 truck bus (used by J1587): 9600 bit/s, open-collector RS-485, a 0 wins. The program checks the sum and finds the end of a message by the silence.
+; A message = MID (who talks), data, checksum. All bytes together add up to 0 modulo 256. Bytes follow each other within 2 bit times, 10 quiet bit times end the message.
+; Before talking a node waits 10 + 2 * PRIO bit times. While the MID goes out it watches the wire: whoever sends a 1 and sees a 0 has lost and only listens.
+; A's queue: the bytes of a message, the checksum (from the host) with select 1. "end" = 1: the sum is right.
+; https://kvaser.com/about-can/can-standards/j1708/ and https://en.wikipedia.org/wiki/SAE_J1708
+; L0 is the sum: "loop l0" to the next line takes 1 away from it, modulo 256. The timer counts 1/64 of a bit.
+.name SAE J1708
+.param BAUD = 9600
+.param PRIO = 4                 ; 1 (urgent) to 8
+.pins d
+.od d
+.idle1 d
+.pre round(CLK/BAUD/64)-1
+.time acc = 128 * PRIO + 32     ; after the 10 quiet bits that ended the last message
+.timeout 672                    ; from the start of the last stop bit: 1 + 9.5 bit times
+.tag data 0
+.tag end 1
+        jnot tmo start
+        jlast l0 good
+        push imm=0 tag=end
+        jmp start
+good:   push imm=1 tag=end
+start:  sys frame
+        set l0 1                ; the sum; it is 1 again when all bytes add up to 0
+        load A fifo wait rev
+        edge A d 0 @acc
+        set l1 8                ; the MID, with a look at every bit
+m:      tick @64
+        bit A:d
+        get A:d arb @32
+        loop l1 m
+        jmp done
+by:     set l1 8
+b:      tick @64
+        bit A:d
+        get A:d @32
+        loop l1 b
+done:   push r0 tag=data rev
+        jr r0 0x80 0 w1         ; first bit = bit 0
+        loop l0 w1
+w1:     jr r0 0x40 0 w2
+        loop l0 w1b
+w1b:    loop l0 w2
+w2:     jr r0 0x20 0 w3
+        set l1 4
+w2a:    loop l0 w2b
+w2b:    loop l1 w2a
+w3:     jr r0 0x10 0 w4
+        set l1 8
+w3a:    loop l0 w3b
+w3b:    loop l1 w3a
+w4:     jr r0 0x08 0 w5
+        set l1 16
+w4a:    loop l0 w4b
+w4b:    loop l1 w4a
+w5:     jr r0 0x04 0 w6
+        set l1 32
+w5a:    loop l0 w5b
+w5b:    loop l1 w5a
+w6:     jr r0 0x02 0 w7
+        set l1 64
+w6a:    loop l0 w6b
+w6b:    loop l1 w6a
+w7:     jr r0 0x01 0 w8
+        set l1 128
+w7a:    loop l0 w7b
+w7b:    loop l1 w7a
+w8:     tick @64
+        drv A d 1               ; stop bit
+        tick keep @32
+        jif sel0 quiet          ; only the sender knows that this was the last byte
+        load A fifo wait rev
+        edge A d 0 tmo @64
+        jmp by
+quiet:  edge B d 0 tmo          ; the sender waits for the end like everybody else
+        jmp start

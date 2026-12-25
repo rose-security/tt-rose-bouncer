@@ -1,0 +1,176 @@
+; Modbus ASCII: 19200 baud, 7 data bits, even parity. ":" starts a message, then two hex digits per byte (high one first), LRC, CR LF. A = master, B = slave.
+; LRC = minus the sum of all bytes. The program reads the hex digits, adds them up and checks the LRC on both sides; it makes and checks parity and turns the line around after LF.
+; L0 is the sum: "loop l0" takes 1 away, modulo 256. It starts at 1 and is 1 again when the bytes and the LRC add up to 0. A digit A to F counts as its low four bits plus 9.
+; A message with a wrong LRC gets no answer. The host makes the text. Up to about 25000 baud: the sum needs half a stop bit.
+; A's queue: the characters of a request. B's queue: the characters of an answer; an empty queue means no answer.
+; https://millenia.cars.aps.anl.gov/software/epics/Modbus_over_serial_line_V1_02.pdf (sections 2.5.2 and 6.2.1)
+.name Modbus ASCII
+.param BAUD = 19200
+.param LIMIT = 3500             ; bits: the longest wait for an answer and inside of one (182 ms)
+.param N = max(16, CLK // (BAUD * 250) + 1)     ; timer steps per bit
+.pins d
+.idle1 d
+.line table=0xD0D0              ; "line=1" never fits a 1 here: it adds a 0 to the register
+.crc 1 1
+.pre round(CLK/BAUD/N)-1
+.time bt = N
+.time two = 2 * N
+.time guard = N * LIMIT / 40
+.timeout N * LIMIT
+.tag req 0
+.tag resp 1
+.tag lrc 2                      ; 1 = right
+.tag parity 3                   ; parity wrong
+.tag none 4                     ; no answer
+        jnot tmo start
+        push imm=0 tag=none
+        jnot roleA start
+        tick @guard             ; the clocks of the others may be slower: their time must run out too
+start:  sys frame
+an:     load A fifo wait rev
+        edge A d 0 @bt
+        set l1 7
+        set crc 0
+ab:     tick @bt
+        bit A:d line=0
+        get A:d line=0 last fold @bt/2
+        loop l1 ab
+        get A:d line=1 last      ; a 0 for bit 7
+        push r0 tag=req rev
+        jr r0 0x06 0 as         ; CR and LF do not count
+        jr r0 0x80 0 as         ; bit 0 goes into the sum now, the parity bit pushes it out of reach
+        jr r1 1 1 at
+        set l1 15
+aux:    loop l0 auy
+auy:    loop l1 aux
+at:     loop l0 as              ; 15 + 1 for the high digit, 1 for the low one
+as:     tick @bt
+        bit A:d line=0 crc
+        get A:d line=0 last fold @bt/2
+        jif crcok ap
+        push imm=0 tag=parity
+ap:     tick @bt
+        drv A d 1
+        tick keep @bt/2
+        jr r0 0xFF 0xB8 ac      ; ":"
+        jr r0 0xFF 0x61 ar      ; CR
+        jr r0 0xFF 0xA0 al      ; LF
+        jr r1 1 1 aw
+        jr r0 0x80 0 ah1
+        set l1 32
+ah0x:   loop l0 ah0y
+ah0y:   loop l1 ah0x
+ah1:    jr r0 0x40 0 ah2
+        set l1 64
+ah1x:   loop l0 ah1y
+ah1y:   loop l1 ah1x
+ah2:    jr r0 0x20 0 ah3
+        set l1 128
+ah2x:   loop l0 ah2y
+ah2y:   loop l1 ah2x
+ah3:    jr r0 0x04 0 a1
+        set l1 144
+ah3x:   loop l0 ah3y
+ah3y:   loop l1 ah3x
+a1:     get B:d                 ; r1 = 1: the low digit comes next
+        jmp an
+aw:     jr r0 0x80 0 ad1
+        loop l0 ad0
+ad0:    loop l0 ad1
+ad1:    jr r0 0x40 0 ad2
+        set l1 4
+ad1x:   loop l0 ad1y
+ad1y:   loop l1 ad1x
+ad2:    jr r0 0x20 0 ad3
+        set l1 8
+ad2x:   loop l0 ad2y
+ad2y:   loop l1 ad2x
+ad3:    jr r0 0x04 0 a0
+        set l1 9
+ad3x:   loop l0 ad3y
+ad3y:   loop l1 ad3x
+a0:     get B:d line=1 last      ; r1 = 0: the high digit comes next
+        jmp an
+ac:     set l0 1
+        jmp a0
+ar:     jlast l0 ag
+        push imm=0 tag=lrc
+        jmp an
+ag:     push imm=1 tag=lrc
+        jmp an
+al:     jlast l0 ans
+        edge ANY d 0 tmo        ; wrong LRC: the slave says nothing
+        jmp first
+ans:    edge B d 0 rdy tmo @two
+        jmp first
+bn:     edge B d 0 tmo rdy @bt
+first:  load B fifo wait rev
+        set l1 7
+        set crc 0
+bb:     tick @bt
+        bit B:d line=0
+        get B:d line=0 last fold @bt/2
+        loop l1 bb
+        get B:d line=1 last      ; a 0 for bit 7
+        push r1 tag=resp rev
+        jr r1 0x06 0 bs         ; CR and LF do not count
+        jr r1 0x80 0 bs         ; bit 0 goes into the sum now, the parity bit pushes it out of reach
+        jr r0 1 1 bt
+        set l1 15
+bux:    loop l0 buy
+buy:    loop l1 bux
+bt:     loop l0 bs
+bs:     tick @bt
+        bit B:d line=0 crc
+        get B:d line=0 last fold @bt/2
+        jif crcok bp
+        push imm=0 tag=parity
+bp:     tick @bt
+        drv B d 1
+        tick keep @bt/2
+        jr r1 0xFF 0xB8 bc      ; ":"
+        jr r1 0xFF 0x61 br      ; CR
+        jr r1 0xFF 0xA0 start      ; LF
+        jr r0 1 1 bw
+        jr r1 0x80 0 bh1
+        set l1 32
+bh0x:   loop l0 bh0y
+bh0y:   loop l1 bh0x
+bh1:    jr r1 0x40 0 bh2
+        set l1 64
+bh1x:   loop l0 bh1y
+bh1y:   loop l1 bh1x
+bh2:    jr r1 0x20 0 bh3
+        set l1 128
+bh2x:   loop l0 bh2y
+bh2y:   loop l1 bh2x
+bh3:    jr r1 0x04 0 b1
+        set l1 144
+bh3x:   loop l0 bh3y
+bh3y:   loop l1 bh3x
+b1:     get A:d                 ; r0 = 1: the low digit comes next
+        jmp bn
+bw:     jr r1 0x80 0 bd1
+        loop l0 bd0
+bd0:    loop l0 bd1
+bd1:    jr r1 0x40 0 bd2
+        set l1 4
+bd1x:   loop l0 bd1y
+bd1y:   loop l1 bd1x
+bd2:    jr r1 0x20 0 bd3
+        set l1 8
+bd2x:   loop l0 bd2y
+bd2y:   loop l1 bd2x
+bd3:    jr r1 0x04 0 b0
+        set l1 9
+bd3x:   loop l0 bd3y
+bd3y:   loop l1 bd3x
+b0:     get A:d line=1 last      ; r0 = 0: the high digit comes next
+        jmp bn
+bc:     set l0 1
+        jmp b0
+br:     jlast l0 bg
+        push imm=0 tag=lrc
+        jmp bn
+bg:     push imm=1 tag=lrc
+        jmp bn

@@ -3,6 +3,7 @@
 ; Reading: one item per byte read: 0x00 = acknowledge (read on), 0xFF = last byte.
 .name I2C
 .param HALF = round(CLK/800000)  ; clocks per half bit: 400 kHz
+.param FREE = 2 * HALF         ; controller: more free time after a STOP, on top of one half bit
 .param PEC = 0                  ; 1 = SMBus packet error code: the last byte is a CRC-8 over everything
 .pins sda scl
 .od sda scl
@@ -11,6 +12,7 @@
 .takeover                       ; in the middle: after a block, end the target's transfer properly
 .time h = HALF
 .time q = HALF / 4
+.time fr = FREE
 .time su = HALF * 3 / 4        ; from a data change to the rising clock, when the host made us wait
 .if PEC
 .crc 8 0x07
@@ -116,6 +118,7 @@ rb:     bit B:sda @q
 .endif
         edge A scl 0 @h loop l0 rb
         push r1 tag=rdata
+        jif blocked rcut
         load A fifo wait
         bit A:sda @q
         sys event
@@ -135,10 +138,20 @@ stop:
 pok:
 .endif
         push imm=0 tag=end
+        jif roleB start
+        jif roleA fa
+        tick @h                 ; middle: the target must see a real pause too. The next START is not lost: it waits, and then
+        jmp start               ; the controller's clock is held low until the target's side has caught up
+fa:     tick @fr
         jmp start
 ; ---- blocked: I am now the controller on the target's side. It has 7 of 8 bits and no acknowledge clock. Send STOP.
 ; The target has 7 bits now, and a STOP needs one more clock. That 8th bit is always the opposite of the forbidden one:
 ; the forbidden byte never appears on the target's wires, not even without its acknowledge clock.
+; A forbidden byte from the target: the controller has it already, but gets nothing after it. The target still holds the data wire.
+rcut:   drv A sda 1 @q
+        edge A scl 1 @h         ; no acknowledge: now it lets go
+        edge A scl 0 @h
+        jmp cut0
 cut:    push r0 tag=stopped      ; report the byte that was stopped
         jr r0 1 1 cut0
         drv A sda 1 @q

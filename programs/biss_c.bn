@@ -1,0 +1,92 @@
+; BiSS-C position encoder: the master makes the clock MA, the encoder answers on SLO, with a CRC-6.
+; Both wires rest high. The encoder pulls SLO low at the second rising clock edge (acknowledge) and may stay there while it measures.
+; Then: start bit 1, one control bit (CDS), the position (most significant bit first), error and warning bit (0 = active), CRC.
+; The CRC has the polynomial x^6 + x + 1, starts with 0, covers the position and the two flags and is sent inverted.
+; At the end SLO stays low for the "timeout". The level of MA during that time, inverted, is one control bit (CDM) for the encoder.
+; A's queue: (0, 0) or (1, 0) = one reading, with CDM = 0 or 1. B's queue: CDS in bit 7, BYTES bytes, then REST bits (left-aligned), the last two are nE nW.
+; Source: https://ti.com/lit/pdf/tidu794
+.name BiSS-C
+.param HALF = 30
+.param BYTES = 2                ; position and flags: 8 * BYTES + REST bits
+.param REST = 5
+.pins ma slo
+.idle1 ma slo
+.crc 6 0x03
+.line crcinv
+.time to = CLK * 20 / 1000000
+.tag cds 0
+.tag data 1
+.tag rest 2
+.tag crc 3                      ; 1 = correct
+.tag cdm 4
+.timeout CLK * 40 / 1000000 all ; the encoder gives up after 40 us without a clock at the latest
+        edge A ma 1 @HALF
+        drv B slo 1
+start:  sys frame
+        load A fifo wait
+        edge A ma 0 @to idle
+        edge A ma 1 @HALF
+        edge A ma 0 @HALF
+        edge A ma 1 @HALF
+        drv B slo 0             ; acknowledge
+        edge A ma 0 @HALF
+        set l1 2
+s:      edge A ma 1 @HALF
+        jnot roleB s1
+        jnot txne s1            ; no position yet: the master goes on with the clock
+        jlast l1 s2
+        load B fifo             ; the control bit is here. Start when the position is here too
+        set l1 1
+        jmp s1
+s2:     drv B slo 1
+s1:     edge A ma 0 @HALF
+        get B:slo crc           ; crc: sample without moving B's byte
+        jr r1 1 0 s
+        edge A ma 1 @HALF
+        bit B:slo
+        edge A ma 0 @HALF
+        sys clr1
+        get B:slo
+        push r1 tag=cds
+        set crc 0
+        set l1 BYTES
+by:     load B fifo else=0
+        set l0 8
+b:      edge A ma 1 @HALF
+        bit B:slo
+        edge A ma 0 @HALF
+        get B:slo fold
+        loop l0 b
+        push r1 tag=data
+        loop l1 by
+        load B fifo else=0
+        sys clr1
+        set l0 REST
+r:      edge A ma 1 @HALF
+        bit B:slo
+        edge A ma 0 @HALF
+        get B:slo fold
+        loop l0 r
+        push r1 tag=rest
+        set l0 6
+c:      edge A ma 1 @HALF
+        bit B:slo crc
+        edge A ma 0 @HALF
+        get B:slo crc fold
+        loop l0 c
+        jif crcok ok
+        push imm=0 tag=crc
+        jmp end
+ok:     push imm=1 tag=crc
+end:    edge A ma 1 @HALF
+        drv B slo 0             ; timeout
+        jnot sel0 w
+        drv A ma 0 @HALF        ; only A comes here
+w:      edge B slo 0 keep @HALF/2
+        edge B slo 1 @to
+        jif x.ma m0
+        push imm=1 tag=cdm
+        jmp m
+m0:     push imm=0 tag=cdm
+m:      edge A ma 1 @HALF
+        jmp start

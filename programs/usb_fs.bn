@@ -1,0 +1,222 @@
+; USB 1.1 full speed, 12 Mbit/s: sync, NRZI, bit stuffing and end of packet, from either side. 5 clocks per bit, so it needs a 60 MHz clock.
+; A is the host port, B the device. dp rests high (J), a 0 changes both wires, a 1 keeps them, after six ones a 0 is inserted.
+; Packet: sync 00000001, packet identifier, bytes lowest bit first, end = both wires low for 2 bits. The device answers after 2 to 6.5 bit times.
+; Source: https://en.wikipedia.org/wiki/USB_communications (levels, sync, stuffing, end of packet, packet identifiers)
+; Source: https://ti.com/lit/pdf/spraat5 (TI's compliance checklist: answer after 2 to 6.5 bit times, time-out after 18)
+; The program makes sync, stuffing and the end. The host computer supplies the bytes with their check sequence. The queue holds 8 items and a
+; byte lasts 0.67 us, so a packet can be 8 bytes long or a little more. That is enough for tokens, handshakes and mouse or keyboard reports.
+; A's queue: the bytes of a packet, the last one with select 1, then one more item: 0 = go on, 0x80 = wait for the answer.
+; B's queue: for every packet that B hears (1, 0) = say nothing, or (0, 0) and the bytes of the answer, the last one with select 1.
+.name USB full speed
+.need CLK == 60000000
+.pins dm dp
+.idle1 dp
+.line table=0x0F0F stuff=6 ones toggle lv=1
+.timeout 90                     ; 18 bit times without an answer
+.time fill = 2400               ; 40 us
+.tag adata 0
+.tag bdata 1
+.tag end 2
+start:  sys frame line untrack release
+        jnot roleA hear
+        jif txne atx
+w:      jnot txne w
+        sys event
+        tick @fill              ; the host computer needs this time to fill the queue
+        jmp atx
+hear:   edge ANY dm 1           ; whoever starts: the middle passes both wires on from the next clock
+        edge ANY dp 0
+        jif x.dm ra
+        jmp rb
+
+; ---- A sends. Every bit takes exactly 5 steps: (jump), one free step, bit, get, tick. The bytes use l0 and l1 in turn,
+; because there is no step left to set a counter between two bytes.
+atx:    load A fifo wait rev
+        sys line event
+        set l0 6
+        tick @5
+        bit A:dp line diff crc @3 ; the first bit is one clock longer: a chip in the middle needs that clock to turn
+        get A:dp line diff crc last
+        tick @6
+ay:     bit A:dp line diff crc @3 ; sync: seven 0 (the CRC register is 0), then a 1
+        get A:dp line diff crc last
+        tick @5 loop l0 ay
+        set l1 8
+        get A:dp line diff crc last @4
+        tick @5
+        jif sel0 al1
+        bit A:dp line diff @3
+        get A:dp line diff last
+        tick @5 loop l1 a1
+a0:     set l1 8
+        bit A:dp line diff @3
+        get A:dp line diff last
+        tick @5 loop l0 a0
+        load A fifo wait rev
+        jif sel0 al1            ; this jump makes one bit 6 clocks long
+        bit A:dp line diff @3
+        get A:dp line diff last
+        tick @5 loop l1 a1
+a1:     set l0 8
+        bit A:dp line diff @3
+        get A:dp line diff last
+        tick @5 loop l1 a1
+        load A fifo wait rev
+        jif sel0 al0
+        bit A:dp line diff @3
+        get A:dp line diff last
+        tick @5 loop l0 a0
+al1:    bit A:dp line diff @3     ; the last byte
+        get A:dp line diff last
+        tick @5 loop l1 al1
+        jif due as
+        drv A dp 0 @3            ; end of packet: both wires low for 2 bits
+        drv A dm 0
+        tick @5
+        jmp ae
+al0:    bit A:dp line diff @3
+        get A:dp line diff last
+        tick @5 loop l0 al0
+        jif due as
+        drv A dp 0 @3
+        drv A dm 0
+        tick @5
+        jmp ae
+as:     bit A:dp line diff @3     ; a stuff bit after the last bit
+        get A:dp line diff last
+        tick @5
+        drv A dp 0 @3
+        drv A dm 0
+        tick @5
+ae:     tick @5
+        drv A dp 1 @3
+        tick @5
+        tick @3
+        sys release
+        push imm=0 tag=end
+        load A fifo wait rev
+        sys leno
+        jlast l1 aq
+        jmp start
+aq:     sys frame line
+        edge ANY dm 1 tmo       ; no answer: back to address 0
+        edge ANY dp 0
+        jmp rb
+
+; ---- A is heard: 5 steps for each bit as well. Every edge of dp restarts the timer.
+ra:     sys track=dp line clr0 clr1
+        tick @5
+        get A:dp line @2         ; the level now, to compare with
+        tick @5
+ax:     get A:dp line last @2
+        tick @5
+        jr r0 1 0 ax           ; the first 1 ends the sync
+        set l0 8
+        get A:dp line diff last @2
+        tick @5 loop l0 ar
+ar:     get A:dp line diff last @2
+        jif eop az
+        tick @5 loop l0 ar
+        push r0 tag=adata rev
+        set l0 8
+        get A:dp line diff last @2
+        tick @5 loop l0 ar
+az:     edge A dp 1
+        tick @5
+        sys untrack release
+        push imm=0 tag=end
+        jnot roleB start
+        load B fifo sel=1 else=0
+        jif sel0 start
+        sys frame
+
+; ---- B sends. Every bit takes exactly 5 steps: (jump), one free step, bit, get, tick. The bytes use l0 and l1 in turn,
+; because there is no step left to set a counter between two bytes.
+btx:    load B fifo wait rev
+        sys line event
+        set l0 6
+        tick @5
+        bit B:dp line diff crc @3
+        get B:dp line diff crc last
+        tick @6
+by:     bit B:dp line diff crc @3
+        get B:dp line diff crc last
+        tick @5 loop l0 by
+        set l1 8
+        get B:dp line diff crc last @4
+        tick @5
+        jif sel0 bl1
+        bit B:dp line diff @3
+        get B:dp line diff last
+        tick @5 loop l1 b1
+b0:     set l1 8
+        bit B:dp line diff @3
+        get B:dp line diff last
+        tick @5 loop l0 b0
+        load B fifo wait rev
+        jif sel0 bl1            ; this jump makes one bit 6 clocks long
+        bit B:dp line diff @3
+        get B:dp line diff last
+        tick @5 loop l1 b1
+b1:     set l0 8
+        bit B:dp line diff @3
+        get B:dp line diff last
+        tick @5 loop l1 b1
+        load B fifo wait rev
+        jif sel0 bl0
+        bit B:dp line diff @3
+        get B:dp line diff last
+        tick @5 loop l0 b0
+bl1:    bit B:dp line diff @3
+        get B:dp line diff last
+        tick @5 loop l1 bl1
+        jif due bs
+        drv B dp 0 @3
+        drv B dm 0
+        tick @5
+        jmp be
+bl0:    bit B:dp line diff @3
+        get B:dp line diff last
+        tick @5 loop l0 bl0
+        jif due bs
+        drv B dp 0 @3
+        drv B dm 0
+        tick @5
+        jmp be
+bs:     bit B:dp line diff @3     ; a stuff bit after the last bit
+        get B:dp line diff last
+        tick @5
+        drv B dp 0 @3
+        drv B dm 0
+        tick @5
+be:     tick @5
+        drv B dp 1 @3
+        tick @5
+        tick @3
+        sys release
+        push imm=0 tag=end
+        jmp start
+
+; ---- B is heard: 5 steps for each bit as well. Every edge of dp restarts the timer.
+rb:     sys track=dp line clr0 clr1
+        tick @5
+        get B:dp line @2         ; the level now, to compare with
+        tick @5
+bx:     get B:dp line last @2
+        tick @5
+        jr r1 1 0 bx           ; the first 1 ends the sync
+        set l0 8
+        get B:dp line diff last @2
+        tick @5 loop l0 br
+br:     get B:dp line diff last @2
+        jif eop bz
+        tick @5 loop l0 br
+        push r1 tag=bdata rev
+        set l0 8
+        get B:dp line diff last @2
+        tick @5 loop l0 br
+bz:     edge B dp 1
+        tick @5
+        sys untrack release
+        push imm=0 tag=end
+        jmp start

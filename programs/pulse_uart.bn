@@ -1,7 +1,7 @@
 ; Serial line where a 0 is a short low pulse: IrDA SIR (3/16 of a bit), KNX building bus (35 us).
 .name IrDA SIR
 .param BAUD = 9600
-.param PULSE = round(CLK/BAUD*3/16) ; clocks
+.param PULSE = 3000000/16/BAUD   ; length of the pulse in microseconds
 .param PARITY = 0               ; 1 = even
 .param STOP = 1                 ; stop and pause bits
 .pins d
@@ -10,7 +10,7 @@
 .crc 1 1
 .endif
 .time bt = CLK / BAUD
-.time pu = PULSE
+.time pu = CLK / 1000000 * PULSE
 .time st = CLK / BAUD * STOP
 .tag data 0
 .tag parity 1

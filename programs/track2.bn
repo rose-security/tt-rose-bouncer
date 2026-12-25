@@ -1,0 +1,69 @@
+; Magnetic card reader, track 2 (ABA): "card present", strobe and data, all low-active. A low data wire is a 1.
+; The data is taken at the falling edge of the strobe. Zeros come first, then 5-bit characters: 4 bits, least significant first, and odd parity.
+; A card: start character 0xB, digits, 0xD between fields, end character 0xF, check character (even parity over each column), zeros.
+; The receiver finds the first 1, that is the start of 0xB. The program makes and checks the parity bit; the host makes the check character.
+; A's queue: characters 0 to 15, the last one is the check character. Records: the character in the upper 4 bits.
+; Source: https://www.manualsdir.com/manuals/413811/magtek-ttl.html?page=28 and https://dataip.co.uk/?p=71
+.name Magnetic card track 2
+.param RATE = 3750              ; bits per second: 75 bits per inch at 50 inches per second
+.param LEAD = 20                ; zeros in front
+.param TAIL = 22                ; zeros behind
+.pins cp strobe data
+.idle1 cp strobe data
+.time h = CLK / RATE / 2
+.line table=0x0F0F              ; inverted
+.crc 1 1
+.tag char 0
+.tag check 1
+.tag parity 2                   ; wrong parity
+.tag end 3
+        edge A cp 1 @h
+start:  sys frame line clr0
+        load A fifo wait rev
+        drv A data 1            ; (the middle passes the data on from here)
+        edge A strobe 1 @h
+        edge A cp 0 @h
+        set l1 2                ; 1 = the next character is the last one
+        jnot roleA find
+        set l0 LEAD
+z:      drv A data 1
+        edge A strobe 0 @h
+        edge A strobe 1 @h loop l0 z
+        jmp char
+find:   set crc 0x80000000
+        edge A strobe 0
+        get A:data line last fold
+        edge A strobe 1
+        jr r0 1 0 find
+        set l0 3
+        jmp c
+char:   sys clr0
+        set crc 0x80000000
+        set l0 4
+c:      bit A:data line
+        edge A strobe 0 @h
+        get A:data line last fold
+        edge A strobe 1 @h loop l0 c
+        jlast l1 chk
+        push r0 tag=char rev
+        jmp p
+chk:    push r0 tag=check rev
+p:      bit A:data line crc
+        edge A strobe 0 @h
+        get A:data line last crc fold
+        edge A strobe 1 @h
+        jif crcok ok
+        push imm=0 tag=parity
+ok:     jlast l1 tail
+        jrn r0 0x1E 0x1E n
+        set l1 1                ; that was the end character
+n:      load A fifo wait rev
+        jmp char
+tail:   jnot roleA t2
+        set l0 TAIL
+        drv A data 1
+t:      edge A strobe 0 @h
+        edge A strobe 1 @h loop l0 t
+t2:     edge A cp 1 @h
+        push imm=0 tag=end
+        jmp start

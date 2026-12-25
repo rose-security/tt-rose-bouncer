@@ -1,0 +1,53 @@
+; Somfy RTS blinds and awnings (433.42 MHz): long sync pulses, then 56 Manchester bits. Demodulated signal, idle low.
+; Hardware sync: 2.416 ms high, 2.416 ms low, twice (7 times in repeated frames). Software sync: 4.55 ms high, 604 us low. Then 7 bytes, most
+; significant bit first, 1208 us per bit, 1 = rising edge in the middle. Every byte on the air is the plain byte XOR the byte before it. The XOR of
+; all plain nibbles is 0. Because the XORs cancel, that means: the two halves of the last byte on the air are equal. The chip checks this.
+; Source: https://pushstack.wordpress.com/somfy-rts-protocol/
+; A's queue: 7 bytes per frame, already scrambled.
+.name Somfy RTS
+.param SYNCS = 2
+.param US = 2                   ; timer unit in us
+.pins d
+.pre CLK/1000000*US-1
+.line table=0x2121              ; 1 = low high, 0 = high low
+.crc 4 1
+.time gap = 30415/US
+.time hw = 2416/US
+.time sw = 4550/US
+.time h = 604/US
+.tag data 0
+.tag ok 1                       ; 1 = the checksum is right
+start:  sys frame
+        jnot roleA hunt
+        load A fifo wait
+        edge A d 1 @gap
+        set l0 SYNCS
+s:      edge A d 0 @hw
+        edge A d 1 @hw loop l0 s
+        jmp sy
+hunt:   edge A d 1
+sy:     edge A d 0 @sw
+        jnot long@gap/8 hunt    ; longer than 3.8 ms: that was the software sync
+        tick @h
+        sys line
+        set l1 7
+by:     set crc 0
+        set l0 8
+b:      bit A:d line=0
+        get A:d line=0 @h/2
+        sys track=d             ; the edge in the middle of the bit sets the timer right
+        tick @h
+        bit A:d line=1
+        get A:d line=1 last fold @h/2
+        sys untrack
+        tick @h loop l0 b
+        push r0 tag=data
+        jlast l1 end
+        load A fifo wait
+        loop l1 by
+end:    edge A d 0
+        jif crcok good
+        push imm=0 tag=ok
+        jmp start
+good:   push imm=1 tag=ok
+        jmp start

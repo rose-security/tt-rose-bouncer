@@ -1,0 +1,87 @@
+; Sensirion SHT1x / SHT7x humidity sensor: two wires that look like I2C, but the start is different and there are no device addresses.
+; Start: the data wire falls while the clock is high, one low clock pulse, the data wire rises while the clock is high.
+; Then 8 bits of command, most significant first. The sensor pulls the data wire low in the 9th clock.
+; 0x03 temperature, 0x05 humidity: the sensor measures (up to 320 ms) and pulls the data wire low when it is ready. 0x07 / 0x06: read / write the status byte. 0x1E: reset.
+; The sensor sends two bytes and a check byte. The controller answers each byte with a low bit; no answer ends the transfer.
+; The check byte is a CRC-8 (x^8 + x^5 + x^4 + 1) over command and data, sent with its bits in reverse order: the host must check it, this chip can not.
+; A's queue: command, then for a write the data byte, for a read 0x00 per byte, or 0xFF for the last byte. B's queue: the bytes of the sensor.
+; Source: https://archive.eol.ucar.edu/docs/isf/facilities/isff/tram/doc/sht75.pdf
+.name SHT1x
+.param HALF = round(CLK/1000000)        ; 1 us
+.pins sck data
+.od data
+.idle1 data
+.tag cmd 0
+.tag wdata 1
+.tag data 2
+.tag nack 3
+.tag ready 4
+        edge A sck 0 @HALF
+        drv A data 1
+start:  sys frame
+        load A fifo wait
+        edge A sck 1 @HALF
+        edge A data 0 @HALF
+        edge A sck 0 @HALF
+        edge A sck 1 @HALF
+        edge A data 1 @HALF
+        edge A sck 0 @HALF
+        set l0 8
+c:      bit A:data @HALF/2
+        edge A sck 1 @HALF
+        get A:data
+        edge A sck 0 @HALF loop l0 c
+        push r0 tag=cmd
+        load B imm=0
+        drv A data z @4
+        bit B:data @8
+        edge A sck 1 @HALF
+        get B:data
+        edge A sck 0 @HALF
+        drv B data z
+        jr r1 1 1 none
+        jr r0 0xFF 0x06 wr
+        jr r0 0xFF 0x1E start
+        jr r0 0xFF 0x07 rd
+        edge B data 1 keep @HALF/2      ; the sensor lets go ...
+        load B fifo wait                ; (B's host has the first byte)
+        edge B data 0 @HALF             ; ... and pulls low when the result is there
+        push imm=0 tag=ready
+        bit B:data
+        jmp rd1
+none:   push imm=0 tag=nack
+        jmp start
+rd:     load B fifo else=0xFF
+rd1:    set l0 8
+        tick @HALF
+r:      bit B:data @8           ; at most 250 ns after the falling edge
+        edge A sck 1 @HALF
+        get B:data
+        edge A sck 0 @HALF loop l0 r
+        push r1 tag=data
+        load A fifo wait
+        drv B data z @8
+        bit A:data @HALF/2
+        sys event
+        edge A sck 1 @HALF
+        get A:data
+        edge A sck 0 @HALF
+        drv A data 1
+        jr r0 1 0 rd
+        jmp start
+wr:     load A fifo wait
+        set l0 8
+w:      bit A:data @HALF/2
+        edge A sck 1 @HALF
+        get A:data
+        edge A sck 0 @HALF loop l0 w
+        push r0 tag=wdata
+        load B imm=0
+        drv A data z @4
+        bit B:data @8
+        edge A sck 1 @HALF
+        get B:data
+        edge A sck 0 @HALF
+        drv B data z
+        jr r1 1 1 none
+        jmp start

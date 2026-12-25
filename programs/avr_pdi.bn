@@ -1,0 +1,84 @@
+; AVR PDI: programming and debug port of XMEGA chips. Serial characters with a common clock, both directions on one data wire.
+; A character: start bit 0, 8 bits (least significant first), even parity, 2 stop bits. Data changes after the falling clock edge and is taken at the rising edge.
+; The programmer's clock never stops (below 10 kHz the port switches itself off). It uses the reset pin of the chip.
+; The chip only speaks after an instruction asked for data, and waits at least 2 clocks before it does. 12 zeros or more are a BREAK.
+; A's queue: characters, (1, 0) = BREAK. B's queue: the answers; B's host gives them after it has seen the instruction.
+; A listener cannot tell the two sides apart: it reports everything as "host".
+; Source: https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-8331-8-and-16-bit-AVR-Microcontroller-XMEGA-AU_Manual.pdf (32.3)
+.name AVR PDI
+.param HALF = 30                ; 1 MHz
+.pins clk dat
+.idle1 clk dat
+.crc 1 1
+.tag host 0
+.tag target 1
+.tag parity 2                   ; parity error in the character before
+.tag break 3                    ; the character before had no stop bit
+        edge A clk 1 @HALF
+idle:   edge A clk 0 @HALF
+        jnot txne hear
+        jif roleB sb
+        jmp fa
+sb:     jlast l1 fb             ; at least 2 idle clocks before B speaks
+hear:   tick keep @(HALF*3/8)   ; two looks: the middle needs the early one, to pass the start bit on in time
+        jnot x.dat low
+        jnot y.dat fb           ; (the middle) the chip's side is low
+        tick keep @(HALF*7/8)
+        jnot x.dat low
+        edge A clk 1 @HALF loop l1 idle
+        set l1 1
+        jmp idle
+low:    jif roleA fb            ; it was not me
+fa:     drv A dat 0
+        load A fifo rev
+        set l0 8
+        set crc 0
+        edge A clk 1 @HALF
+a:      edge A clk 0 @HALF
+        bit A:dat
+        edge A clk 1 @HALF
+        get A:dat fold
+        loop l0 a
+        push r0 tag=host rev
+        edge A clk 0 @HALF
+        bit A:dat crc
+        edge A clk 1 @HALF
+        get A:dat crc fold
+        edge A clk 0 @HALF
+        jif sel0 brk
+        drv A dat 1
+brk:    edge A clk 1 @HALF      ; first stop bit
+        jnot x.dat nostop
+        jmp stop
+fb:     drv B dat 0
+        load B fifo rev
+        set l0 8
+        set crc 0
+        edge A clk 1 @HALF
+b:      edge A clk 0 @HALF
+        bit B:dat
+        edge A clk 1 @HALF
+        get B:dat fold
+        loop l0 b
+        push r1 tag=target rev
+        edge A clk 0 @HALF
+        bit B:dat crc
+        edge A clk 1 @HALF
+        get B:dat crc fold
+        edge A clk 0 @HALF
+        drv B dat 1
+        edge A clk 1 @HALF
+stop:   edge A clk 0 @HALF
+        edge A clk 1 @HALF      ; second stop bit
+        jif crcok next
+        push imm=0 tag=parity
+        jmp next
+nostop: push imm=0 tag=break
+        edge A clk 0 @HALF
+        edge A clk 1 @HALF      ; the 12th zero
+        edge A clk 0 @HALF
+        drv A dat 1
+        edge A clk 1 @HALF
+next:   sys frame release             ; nobody drives the data wire (the clock is high now, and stays high through its pull-up)
+        set l1 3
+        jmp idle

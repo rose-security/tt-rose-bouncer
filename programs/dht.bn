@@ -7,9 +7,11 @@
 .pre CLK/1000000-1
 .time req = 1000
 .tag data 0
-start:  load A fifo wait
-        edge A d 0 @50
-        edge A d 1 @req
+.timeout 400 all                ; no part of an answer is longer than 80 us
+start:  sys frame
+        load A fifo wait
+        edge A d 0 @50 idle
+        edge A d 1 @req idle
         tick @8                 ; let the line rise
         edge B d 0 @22
         edge B d 1 @80

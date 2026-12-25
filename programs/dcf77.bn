@@ -1,0 +1,77 @@
+; DCF77 time signal (radio clocks in Europe): one bit per second, 59 bits per minute, no pulse in the last second. Receiver output, idle low.
+; Every second starts with a pulse: 100 ms = 0, 200 ms = 1. Least significant digit bit first. Bits 0-20: 0, weather, flags, 1. Then BCD: minute (7) and
+; even parity, hour (6) and parity, day (6), weekday (3), month (5), year (8) and parity.
+; Source: https://en.wikipedia.org/wiki/DCF77
+; A's queue: 8 bytes, the first bit is bit 0: bits 0-4, 5-12, 13-20, 21-28 (the minute with its parity), 29-36, 37-44, 45-52, 53-58.
+; The reports are the same, but bits 0-4 come as value * 8 and bits 53-58 as value * 4. The chip checks that bits 21-58 are even: this finds every single wrong bit.
+.name DCF77
+.param MS = 1000                ; length of a millisecond in us (a test can run faster)
+.param PRE = 255
+.pins d
+.pre PRE
+.crc 1 1
+.time t200 = CLK/(PRE+1)*MS/1000000*200 ; the timer cannot count a second: it counts parts of 200 ms
+.time t150 = CLK/(PRE+1)*MS/1000000*150
+.tag minute 0                   ; the gap: the next pulse is second 0
+.tag data 1                     ; as in the queue
+.tag parity 2                   ; 1 = right
+        set l1 9
+start:  sys frame
+        load A fifo wait rev
+        jnot roleA hunt
+g:      tick @t200 loop l1 g    ; 1.8 s without a pulse
+        jmp go
+back:   sys untrack
+hunt:   edge A d 0
+        set l1 6
+        sys track=d
+h:      tick @t200
+        jnot long@t200 back     ; an edge: no gap of 1.2 s
+        loop l1 h
+        sys untrack
+go:     push imm=0 tag=minute
+        sys clr0
+        set l0 5
+        set l1 3
+a:      edge A d 1              ; seconds 0 to 20
+        bit A:d @t200/2
+        get A:d @t150
+        edge A d 0 @t200
+        tick @t200
+        tick @t200
+        tick @t200
+        jnot roleA a1
+        tick @t200              ; receivers wait for the edge from here
+a1:     loop l0 a
+        push r0 tag=data rev
+        load A fifo wait rev
+        set l0 8
+        loop l1 a
+        set crc 0
+        set l1 5
+        jmp b
+c:      sys clr0
+        set l0 8
+        jlast l1 c6
+        jmp b
+c6:     set l0 6
+b:      edge A d 1              ; seconds 21 to 58
+        bit A:d @t200/2
+        get A:d fold @t150
+        edge A d 0 @t200
+        tick @t200
+        tick @t200
+        tick @t200
+        jnot roleA b1
+        tick @t200
+b1:     loop l0 b
+        push r0 tag=data rev
+        jlast l1 end
+        load A fifo wait rev
+        loop l1 c
+end:    set l1 5                ; second 59
+        jif crcok good
+        push imm=0 tag=parity
+        jmp start
+good:   push imm=1 tag=parity
+        jmp start

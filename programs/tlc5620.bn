@@ -1,0 +1,41 @@
+; TLC5620 four-channel DAC: 11-bit words {channel[1:0], range, value[7:0]}, taken at the falling clock edge.
+; A low pulse on LOAD copies the word into the channel's first latch. A low pulse on LDAC changes all outputs at the same time.
+; A's queue: {channel, range, 00000}, value, ..., (3, 0) = LDAC pulse.
+; Source: https://www.ti.com/lit/ds/symlink/tlc5620.pdf
+.name TLC5620
+.param HALF = round(CLK*55/100000000)   ; 0.55 us: at most 1 MHz
+.pins clk data load ldac
+.idle1 load ldac
+.tag head 0                     ; {channel, range}
+.tag value 1
+.tag update 2
+        drv A load 1
+        drv A ldac 1
+        edge A clk 0 @HALF
+start:  sys frame
+        load A fifo wait
+        set l0 3
+        sys clr0
+        choice A clk 1 ldac @HALF
+        jmp h1
+        jmp start
+        edge A ldac 1 @HALF     ; the outputs change
+        push imm=0 tag=update
+        jmp start
+h:      edge A clk 1 @HALF
+h1:     bit A:data
+        edge A clk 0 @HALF
+        get A:data
+        loop l0 h
+        push r0 tag=head
+        load A fifo wait
+        set l0 8
+v:      edge A clk 1 @HALF
+        bit A:data
+        edge A clk 0 @HALF
+        get A:data
+        loop l0 v
+        push r0 tag=value
+        edge A load 0 @HALF
+        edge A load 1 @HALF
+        jmp start

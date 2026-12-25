@@ -1,0 +1,77 @@
+; SDI-12, one-wire bus for soil, water and weather sensors: 1200 baud, 7 data bits, even parity, idle low (a 1 is the low level). A = data recorder, B = sensor.
+; The recorder wakes all sensors with a break of 12 ms, waits 8.33 ms and sends a command: address, letters, "!". The sensor waits 8.33 ms and answers within 15 ms; the answer ends with CR LF.
+; The program makes the break and the waits, makes and checks parity, turns the line around after "!" and gives up when no answer comes.
+; A's queue: (1, 0) = break, then the characters of a command. B's queue: the characters of an answer with CR LF.
+; Not here: a service request (a sensor that talks without being asked) and the check of the CRC that a sensor adds after a command like 0MC! (it passes as text).
+; All times are counted in bits: 12 ms = 14.4 bits, 8.33 ms = 10 bits, 15 ms = 18 bits. Source: SDI-12 specification 1.4 (https://www.sdi-12.org), read in this copy:
+; https://downloads.psl.noaa.gov/Projects/MOSAiC/documents/manuals/MOSAiC_HardDrive/GoogleDrive/MOSAiC%20_Costa_Owned_%20_retrieved_20190828/Instruments/SDI-12_version-1_4-Dec-1-2017.pdf
+.name SDI-12
+.param BAUD = 1200
+.param PD = CLK // (BAUD * 500) + 1
+.pins d
+.line table=0x2F2F              ; a 1 is low, a 0 is high. "line=1" right after a data bit never fits a 1: it adds a 0 to the register (bit 7 of a character)
+.crc 1 1
+.pre PD-1
+.time bt = CLK / BAUD / PD
+.time mark = 11.3 * CLK / BAUD / PD     ; from the start of a stop bit or the end of the break
+.time br = 5.7 * CLK / BAUD / PD        ; the break is noticed after 9 bits, this is the rest
+.timeout 19.5 * CLK / BAUD / PD
+.tag break 0
+.tag cmd 1
+.tag resp 2
+.tag parity 3                   ; parity wrong
+.tag none 4                     ; no answer
+        jnot tmo start
+        push imm=0 tag=none
+start:  sys frame
+        load A fifo wait rev
+        edge A d 1 @mark
+first:  set l0 7
+        set crc 0
+a:      tick @bt
+        bit A:d line=0
+        get A:d line=0 last fold @bt/2
+        loop l0 a
+        get A:d line=1 last
+        jr r0 0xFF 0 p0         ; not a character: probably a break
+        push r0 tag=cmd rev
+p0:     tick @bt
+        bit A:d line=0 crc
+        get A:d line=0 last fold @bt/2
+        tick @bt
+        jif sel0 brk            ; only the sender of a break goes there: it leaves the line high
+        drv A d 0
+brk:    tick keep @bt/2
+        jif x.d isbrk
+        jif crcok p1
+        push imm=0 tag=parity
+p1:     jr r0 0xFF 0x08 answer  ; "!", shifted by its parity bit
+        load A fifo wait rev
+        edge A d 1 @bt
+        jmp first
+isbrk:  edge A d 0 @br
+        push imm=0 tag=break
+        load A fifo wait rev
+        edge A d 1 @mark
+        jmp first
+answer: edge B d 1 rdy tmo @mark
+resp:   load B fifo wait rev
+        set l0 7
+        set crc 0
+b:      tick @bt
+        bit B:d line=0
+        get B:d line=0 last fold @bt/2
+        loop l0 b
+        get B:d line=1 last
+        push r1 tag=resp rev
+        tick @bt
+        bit B:d line=0 crc
+        get B:d line=0 last fold @bt/2
+        jif crcok p2
+        push imm=0 tag=parity
+p2:     tick @bt
+        drv B d 0
+        tick keep @bt/2
+        jr r1 0xFF 0xA0 start   ; LF, shifted by its parity bit: the end of the answer
+        edge B d 1 rdy @bt
+        jmp resp

@@ -1,0 +1,49 @@
+; Nexa / Proove / KaKu self-learning sockets (433 MHz): all pulses are equal, the pauses carry pairs. Demodulated signal, idle low.
+; T = 250 us. Every pulse is 1 T. Sync: pulse, 10 T pause. A data bit is two pauses: 0 = 1 T then 5 T, 1 = 5 T then 1 T. Two equal pauses are an error.
+; 32 bits: 26 bits sender, group, on/off, 4 bits channel and unit (many senders invert these 4). Then a last pulse and 40 T pause.
+; Sources: https://gist.github.com/User65k/0caf3febfbf7f8e071a15e84399dbfe5 and rtl_433 (src/devices/nexa.c)
+; A's queue: 4 bytes per frame.
+.name Nexa
+.param TU = 250                 ; us, up to 255
+.pins d
+.pre CLK/1000000-1
+.line table=0x2121              ; level one T after a pulse: 0 = high (next pulse) then low, 1 = low then high
+.time t16 = TU * 16
+.time t40 = TU * 40
+.tag data 0
+.tag bad 1
+start:  sys frame line
+        jnot roleA hunt
+        load A fifo wait
+        edge A d 1 @t40         ; the sync pulse
+        edge A d 0 @TU
+        edge A d 1 @t40/4
+        jmp go
+hunt:   edge A d 0
+        edge A d 1
+        jnot long@t16/2 hunt    ; about 10 T pause: the sync
+        jif long@t16 hunt       ; longer: the pulse that comes now is the sync pulse
+go:     set l1 4
+by:     set l0 8
+b:      edge A d 0 @TU          ; end of the pulse
+        tick @TU
+        bit A:d line=0          ; short pause: the next pulse starts now
+        get A:d line=0 @(TU//2)
+        jif x.d s1
+        edge A d 1 @t16/4       ; long pause: 4 T more
+s1:     edge A d 0 @TU
+        tick @TU
+        bit A:d line=1
+        get A:d line=1 last @(TU//2)
+        jif x.d s2
+        edge A d 1 @t16/4
+s2:     loop l0 b
+        jif lerr err
+        push r0 tag=data
+        jlast l1 end
+        load A fifo wait
+        loop l1 by
+end:    edge A d 0 @TU          ; the last pulse
+        jmp start
+err:    push imm=0 tag=bad
+        jmp start

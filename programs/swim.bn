@@ -1,0 +1,91 @@
+; SWIM, the one-wire debug port of STM8 microcontrollers: frames with a direction bit, parity and acknowledge. Open drain, the pull-up makes the ones.
+; Time unit: the 8 MHz SWIM clock. A bit starts with a falling edge and takes 22 clocks: 1 = 2 low, 20 high; 0 = 20 low, 2 high (high speed: 10 clocks, 2 and 8).
+; Frame from A: 0, 3 bits command or 8 bits data, parity (XOR of the bits), then B answers 1 = received or 0 = not. Frame from B: 1, 8 bits, parity, then A answers.
+; Reset = 000. Read = 001, number of bytes, 3 bytes address, then B sends. Write = 010, number, address, data from A. Most significant bit first.
+; The entry sequence on the reset pin and the 128 clock synchronisation pulse are not part of this program.
+; Source: ST UM0470, https://cdn.shopify.com/s/files/1/2386/9605/files/en.CD00173911.pdf
+; A's queue: command * 32, number, address (3 bytes), data to write. B's queue: data to read. The chips make and check parity and acknowledge.
+.name STM8 SWIM
+.param SWIMCLK = 8000000
+.param BIT = 22
+.param SHORT = 2
+.pins d
+.od d
+.idle1 d
+.crc 1 1
+.time read = 0                  ; a flag for later: 0 = this is a read (T >= 0 is true), 65535 = not
+.tag cmd 0
+.tag data 1                     ; from A: number, address, data
+.tag read 2                     ; from B
+.tag nack 3                     ; not acknowledged: the command is over
+start:  sys frame clr0 clr1     ; r1 counts the acknowledged frames of a command, one 1 for each
+        load A fifo wait
+        set l0 3
+        jmp u1
+u:      load A fifo wait        ; a frame from A
+        set l0 8
+u1:     set crc 0
+        edge A d 0 @(CLK*BIT/SWIMCLK)
+        edge A d 1 keep @(CLK*(BIT-SHORT)/SWIMCLK)
+b:      edge A d 0 @(CLK*BIT/SWIMCLK)
+        bit A:d @(CLK*SHORT/SWIMCLK)
+        get A:d fold @(CLK*BIT*10/SWIMCLK/25)
+        edge A d 1 keep @(CLK*(BIT-SHORT)/SWIMCLK)
+        loop l0 b
+        jr r1 0xFF 0 com
+        push r0 tag=data
+        jrn r1 0xFF 1 par
+        sys len0                ; the second frame is the number of bytes
+        jmp par
+com:    push r0 tag=cmd
+        set k0 0
+        jr r0 7 1 par
+        set k0 65535
+par:    edge A d 0 @(CLK*BIT/SWIMCLK)
+        bit A:d crc @(CLK*SHORT/SWIMCLK)
+        get A:d crc fold @(CLK*BIT*10/SWIMCLK/25)
+        edge A d 1 keep @(CLK*(BIT-SHORT)/SWIMCLK)
+        load B imm=0xFF         ; B's answer
+        jif crcok p1
+        load B imm=0
+p1:     edge B d 0 @(CLK*BIT/SWIMCLK)
+        bit B:d @(CLK*SHORT/SWIMCLK)
+        get B:d @(CLK*BIT*10/SWIMCLK/25)
+        edge B d 1 keep @(CLK*(BIT-SHORT)/SWIMCLK)
+        jr r1 1 0 no
+        jr r1 0x20 0x20 wr      ; six frames or more: written data
+        jr r1 0x1F 0x1F adr     ; five: the address is complete
+        jrn r1 0xFF 1 u
+        jrn r0 0x0E 0 u         ; (r0 = command and parity)
+        jmp start               ; reset has no more frames
+adr:    jif long@read rd
+        jmp u
+wr:     loop l1 u
+        jmp start
+rd:     load B fifo wait        ; a frame from B
+        set crc 0
+        set l0 8
+        edge B d 0 @(CLK*BIT/SWIMCLK)
+        edge B d 1 keep @(CLK*SHORT/SWIMCLK)
+c:      edge B d 0 @(CLK*BIT/SWIMCLK)
+        bit B:d @(CLK*SHORT/SWIMCLK)
+        get B:d fold @(CLK*BIT*10/SWIMCLK/25)
+        edge B d 1 keep @(CLK*(BIT-SHORT)/SWIMCLK)
+        loop l0 c
+        push r1 tag=read
+        edge B d 0 @(CLK*BIT/SWIMCLK)
+        bit B:d crc @(CLK*SHORT/SWIMCLK)
+        get B:d crc fold @(CLK*BIT*10/SWIMCLK/25)
+        edge B d 1 keep @(CLK*(BIT-SHORT)/SWIMCLK)
+        load A imm=0xFF
+        jif crcok p2
+        load A imm=0
+p2:     edge A d 0 @(CLK*BIT/SWIMCLK)
+        bit A:d @(CLK*SHORT/SWIMCLK)
+        get A:d @(CLK*BIT*10/SWIMCLK/25)
+        edge A d 1 keep @(CLK*(BIT-SHORT)/SWIMCLK)
+        jr r0 1 0 no
+        loop l1 rd
+        jmp start
+no:     push imm=0 tag=nack
+        jmp start

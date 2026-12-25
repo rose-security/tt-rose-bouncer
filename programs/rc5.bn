@@ -10,7 +10,8 @@
 .time h2 = 1778
 .tag hi 0
 .tag lo 1
-start:  load A fifo wait
+start:  sys frame
+        load A fifo wait
         edge A d 0 @h2          ; the middle of the first start bit
         tick @h
         set l0 8

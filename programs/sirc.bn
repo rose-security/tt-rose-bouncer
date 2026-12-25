@@ -11,17 +11,24 @@
 .time u15 = 900
 .tag command 0                  ; value * 2
 .tag device 1                   ; value * 8
-start:  load A fifo wait rev
-        edge A d 0 @gap
+.timeout 6000 all               ; the longest part is the 2.4 ms at the start
+start:  sys frame
+        load A fifo wait rev
+        edge A d 0 @gap idle
         edge A d 1 @ld
+        tick @u/2
         sys clr0
         set l1 2
         set l0 7
-b:      edge A d 0 @u
+b:      edge A d 0 @u/2         ; 600 us after the end of the last burst
         bit A:d line=0 @u       ; a 0 ends the burst here
         get A:d line=0 last @u15
-        edge A d 1 @ld/2
-        loop l0 b
+        jr r0 1 1 one
+        tick @u15               ; both ways lead here 300 us after the end of the burst
+        jmp n
+one:    edge A d 1 @ld/2
+        tick @u/2
+n:      loop l0 b
         jlast l1 dev
         push r0 tag=command rev
         load A fifo wait rev

@@ -1,0 +1,43 @@
+; TDM audio: many channels on one data wire, SLOTS slots of 16 bits per frame, in both directions at once.
+; The frame pulse is one clock wide and comes one clock before the first bit of slot 0, together with the last bit of the frame before.
+; Data and frame pulse change after the falling clock edge and are taken at the rising edge, most significant bit first.
+; A drives clock, frame pulse and "out"; B drives "in". Queues: high byte, low byte for each slot.
+; Source: https://onlinedocs.microchip.com/oxy/GUID-999BFD8D-CFE5-4F54-AF70-76475125B7FB-en-US-2/GUID-9BBE0A74-EE3C-4825-A6B1-095866BE7917.html
+.name TDM audio
+.param HALF = 15
+.param SLOTS = 4
+.pins bclk fs out in
+.tag frame 0
+.tag out 1
+.tag in 2
+        drv A fs 0
+        edge A bclk 0 @HALF
+        drv A fs 1              ; before the very first frame: a clock with only the pulse
+        edge A bclk 1 @HALF
+frame:  edge A fs 1 keep        ; every frame: a receiver that lost count waits here for the next pulse
+        sys frame
+        push imm=0 tag=frame
+        load A fifo wait        ; the clock waits high for the host
+        load B fifo else=0
+        set l1 SLOTS*2
+        edge A bclk 0 @HALF
+        drv A fs 0
+by:     set l0 8
+b:      bit A:out B:in
+        edge A bclk 1 @HALF
+        get A:out B:in
+        jlast l0 last
+        edge A bclk 0 @HALF loop l0 n
+n:      jlast l1 n1             ; in the last byte: the pulse for the next frame comes with the last bit
+        jmp b
+n1:     jlast l0 n2
+        jmp b
+n2:     drv A fs 1
+        jmp b
+last:   push r0 tag=out
+        push r1 tag=in
+        jlast l1 frame
+        load A fifo wait
+        load B fifo else=0
+        edge A bclk 0 @HALF loop l1 by
+        jmp by

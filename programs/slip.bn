@@ -1,0 +1,77 @@
+; SLIP (RFC 1055): packets on a serial line. END = 0xC0 is around every packet. The program does the byte stuffing on both sides.
+; A 0xC0 inside the packet goes out as 0xDB 0xDC, a 0xDB as 0xDB 0xDD. The receiver puts the byte back. Empty packets are not reported.
+; A's queue: the bytes of the packet as they are, then (1, 0) = end of packet. One direction; a second core does the other one.
+; https://www.rfc-editor.org/rfc/rfc1055.txt
+.name SLIP
+.param BAUD = 115200
+.pins d
+.idle1 d
+.time bt = CLK / BAUD
+.tag data 0
+.tag end 1
+.tag bad 2                      ; a wrong byte after 0xDB
+start:  sys frame clr1          ; r1 = 0: the packet is still empty
+        load A imm=0x03         ; END, bit 0 first
+        edge A d 0 rdy @bt
+ch:     set l0 8
+b:      tick @bt
+        bit A:d
+        get A:d @bt/2
+        loop l0 b
+        tick @bt
+        drv A d 1
+        tick keep @bt/2
+        jr r0 0xFF 0x03 isend
+        jr r0 0xFF 0xDB isesc
+        push r0 tag=data rev
+got:    get B:d                 ; r1 = 1: not empty any more
+next:   load A fifo wait rev
+        jnot roleA go
+        jif sel0 fin
+        sys leno                ; A looks at its byte: count it down
+        loop l1 x1
+x1:     loop l1 x2
+x2:     jlast l1 aend           ; it was 0x03 = END
+        set l0 27
+x3:     loop l1 x4
+x4:     loop l1 x5
+x5:     loop l1 x6
+x6:     loop l1 x7
+x7:     loop l1 x8
+x8:     loop l1 x9
+x9:     loop l1 xa
+xa:     loop l1 xb
+xb:     loop l0 x3
+        jlast l1 aesc           ; it was 0xDB = ESC
+go:     edge A d 0 @bt
+        jmp ch
+aesc:   set l1 2
+        load A imm=0xDB
+        jmp go
+aend:   load A imm=0xDB         ; L1 is 1 here
+        jmp go
+fin:    load A imm=0x03
+        jmp go
+isend:  jr r1 1 0 next          ; nothing since the last END
+        push imm=0 tag=end
+        jmp start
+isesc:  load A imm=rev8(0xDC)
+        jlast l1 e1
+        load A imm=rev8(0xDD)
+e1:     edge A d 0 @bt
+        set l0 8
+e:      tick @bt
+        bit A:d
+        get A:d @bt/2
+        loop l0 e
+        tick @bt
+        drv A d 1
+        tick keep @bt/2
+        jr r0 0xFF rev8(0xDC) c0
+        jr r0 0xFF rev8(0xDD) db
+        push r0 tag=bad rev
+        jmp got
+c0:     push imm=0xC0 tag=data
+        jmp got
+db:     push imm=0xDB tag=data
+        jmp got

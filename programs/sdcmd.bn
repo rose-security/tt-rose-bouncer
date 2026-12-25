@@ -11,7 +11,8 @@
 .tag crc 3                      ; 1 = correct
         drv A cmd 1
         edge A clk 0 @HALF
-start:  load A fifo wait
+start:  sys frame
+        load A fifo wait
         set crc 0
         set l0 8
 f:      bit A:cmd

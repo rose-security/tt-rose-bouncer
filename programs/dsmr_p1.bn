@@ -1,0 +1,105 @@
+; DSMR P1, the customer port of smart meters (Netherlands, Belgium, Luxembourg, Sweden): 115200 baud 8N1 inverted, plus a request wire. The program checks the CRC of a telegram.
+; The terminal (B) holds "req" high, then the meter (A) sends a telegram every second: "/", lines of text, "!", four hex digits, CR LF.
+; CRC-16 (x^16 + x^15 + x^2 + 1, start 0, bit 0 of a character first) over everything from "/" to "!". The digits are text, with the high digit first.
+; So after "!" the CRC register becomes a ring of 32 bits: turn it until the right four bits are on top and XOR the digit into them. All zero at the end = right.
+; A's queue: the whole text, the host makes the CRC. B's queue: one item per telegram that it wants; it lets go of "req" after the last one.
+; https://www.netbeheernederland.nl/sites/default/files/2024-02/dsmr_5.0.2_p1_companion_standard.pdf
+.name DSMR P1
+.param BAUD = 115200
+.pins d req
+.line table=0x0F0F              ; a 1 is a low wire
+.crc 16 0x8005
+.time bt = CLK / BAUD
+.tag char 0
+.tag crc 1                      ; 1 = right
+start:  sys frame
+        edge B req 1 rdy
+        load B fifo
+tele:   set polyh 0x8005
+        set polyl 0
+        set crc 0
+        set l1 0
+by:     load A fifo wait rev
+        edge A d 1 @bt
+        set l0 8
+b:      tick @bt
+        bit A:d line=0
+        get A:d line=0 last fold @bt/2
+        loop l0 b
+        push r0 tag=char rev
+        tick @bt
+        drv A d 0
+        tick keep @bt/2
+        jr r0 0xFF rev8(0x21) sum       ; "!"
+        jrn r0 0xFF rev8(0x0A) by
+        jlast l1 fin
+        jmp by
+sum:    set polyh 0
+        set polyl 1
+        set l1 4
+        set l0 12
+turn:   sys fold0               ; bit 7 of a character is 0: this only turns the ring
+        loop l0 turn
+        load A fifo wait rev
+        edge A d 1 @bt
+        set l0 8
+h:      tick @bt
+        bit A:d line=0
+        get A:d line=0 last @bt/2
+        loop l0 h
+        push r0 tag=char rev
+        tick @bt
+        drv A d 0
+        tick keep @bt/2
+; one hex digit, lowest bit first. "get B:d ... fold" adds a 1 (the line rests now), "sys fold0" a 0
+        jr r0 0x02 0x02 af      ; bit 6: A to F
+        jr r0 0x80 0 d0
+        get B:d line=0 last fold
+        jmp d1
+d0:     sys fold0
+d1:     jr r0 0x40 0 d2
+        get B:d line=0 last fold
+        jmp d3
+d2:     sys fold0
+d3:     jr r0 0x20 0 d4
+        get B:d line=0 last fold
+        jmp d5
+d4:     sys fold0
+d5:     jr r0 0x10 0 d6
+        get B:d line=0 last fold
+        jmp hn
+d6:     sys fold0
+        jmp hn
+af:     jr r0 0x80 0 a0         ; A = 1 .. F = 6: the digit is that plus 9
+        sys fold0
+        jmp a1
+a0:     get B:d line=0 last fold
+a1:     jr r0 0xC0 0x00 a2
+        jr r0 0xC0 0xC0 a2
+        get B:d line=0 last fold
+        jmp a3
+a2:     sys fold0
+a3:     jr r0 0x20 0x20 a4
+        jr r0 0xC0 0xC0 a4
+        sys fold0
+        jmp a5
+a4:     get B:d line=0 last fold
+a5:     get B:d line=0 last fold
+hn:     set l0 24
+        loop l1 turn
+        jif crcok good
+        push imm=0 tag=crc
+        jmp tail
+good:   push imm=1 tag=crc
+tail:   set l1 1                ; the next LF is the end
+        jmp by
+fin:    jnot roleB w
+        jif txne w
+        drv B req z             ; B has what it wanted
+w:      sys frame
+        tick @bt
+        tick @bt
+        tick @bt
+        jnot x.req start
+        load B fifo
+        jmp tele

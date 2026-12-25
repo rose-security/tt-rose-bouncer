@@ -15,7 +15,8 @@
 .tag parity 4                   ; parity error
         drv A dio 1
         edge A clk 0 @HALF      ; everybody waits here until the probe drives the clock
-start:  load A fifo wait rev
+start:  sys frame
+        load A fifo wait rev
         set l0 8
 r:      bit A:dio
         edge A clk 1 @HALF

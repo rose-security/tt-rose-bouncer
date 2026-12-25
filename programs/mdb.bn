@@ -1,0 +1,224 @@
+; MDB / ICP, the bus in vending machines (coin changer, card reader): 9600 baud with a ninth bit, two wires (A = machine controller sends on mtx, B = device on mrx).
+; A block: address byte with ninth bit 1, data, CHK = sum of the bytes before it. Answer: one byte ACK 0x00 or NAK 0xFF, or data and CHK; the ninth bit is 1 only on the last byte.
+; After data the controller says ACK 0x00, NAK 0xFF or RET 0xAA (send it again). At most 1 ms between two bytes, 5 ms for an answer.
+; The program makes the ninth bit, finds the ends and checks both sums. L0 is the sum: "loop l0" takes 1 away, modulo 256.
+; A's queue: the bytes of a block, the last one with select 1; later one byte for the ACK. B's queue: the bytes of an answer, the last one with select 1.
+; https://ia800701.us.archive.org/28/items/MDB_3.0/MDB_3.0.pdf (MDB/ICP 3.0). The timer counts microseconds.
+.name MDB vending bus
+.param BAUD = 9600
+.pins mtx mrx
+.idle1 mtx mrx
+.pre CLK/1000000-1
+.time bt = 1000000 / BAUD
+.time ib = 1300                 ; from the start of the stop bit: 1 ms and a bit of silence = the block is over
+.time gap = 2000
+.timeout 5500
+.tag addr 0
+.tag data 1
+.tag sum 2                      ; 1 = CHK right
+.tag answer 3
+.tag last 4                     ; last byte of an answer (ninth bit = 1)
+.tag ack 5
+.tag none 6                     ; no answer
+        jnot tmo start
+        push imm=0 tag=none
+start:  sys frame untrack
+        set l0 0xFF
+        load A fifo wait rev
+        drv B mrx 1
+        edge A mtx 0 @gap
+        set l1 8
+a:      tick @bt
+        bit A:mtx
+        get A:mtx @bt/2
+        loop l1 a
+        push r0 tag=addr rev
+        tick @bt
+        bit A:mtx               ; the ninth bit: after 8 bits the register sends ones
+        jmp sum0
+rb:     edge A mtx 0 @bt        ; ---- next byte of the block
+        set l1 8
+b:      tick @bt
+        bit A:mtx
+        get A:mtx @bt/2
+        loop l1 b
+        push r0 tag=data rev
+        tick @bt
+        drv A mtx 0             ; ninth bit 0
+; L0 := L0 - byte
+sum0:   jr r0 0x80 0x00 p1
+        loop l0 p1
+p1:     jr r0 0x40 0x00 p2
+        loop l0 p1a
+p1a:    loop l0 p2
+p2:     jr r0 0x20 0x00 p3
+        set l1 4
+p2a:    loop l0 p2b
+p2b:    loop l1 p2a
+p3:     jr r0 0x10 0x00 p4
+        set l1 8
+p3a:    loop l0 p3b
+p3b:    loop l1 p3a
+p4:     jr r0 0x08 0x00 p5
+        set l1 16
+p4a:    loop l0 p4b
+p4b:    loop l1 p4a
+p5:     jr r0 0x04 0x00 p6
+        set l1 32
+p5a:    loop l0 p5b
+p5b:    loop l1 p5a
+p6:     jr r0 0x02 0x00 p7
+        set l1 64
+p6a:    loop l0 p6b
+p6b:    loop l1 p6a
+p7:     jr r0 0x01 0x00 pd
+        set l1 128
+p7a:    loop l0 p7b
+p7b:    loop l1 p7a
+pd:     tick @bt
+        drv A mtx 1
+        tick keep @bt/2
+        jif sel0 over
+        load A fifo wait rev
+        jif roleA rb
+over:   sys track=mrx           ; an answer may start at any time: its first edge starts the timer
+ww:     jnot x.mtx rb
+        jnot x.mrx chk
+        tick keep @0
+        jnot long@ib ww
+; CHK is the last byte. L0 = -1 - data - CHK. Add 2 * CHK: take 2 * (255 - CHK) away, that leaves 1
+chk:    jr r0 0x80 0x80 q1
+        loop l0 q0a
+q0a:    loop l0 q1
+q1:     jr r0 0x40 0x40 q2
+        set l1 4
+q1a:    loop l0 q1b
+q1b:    loop l1 q1a
+q2:     jr r0 0x20 0x20 q3
+        set l1 8
+q2a:    loop l0 q2b
+q2b:    loop l1 q2a
+q3:     jr r0 0x10 0x10 q4
+        set l1 16
+q3a:    loop l0 q3b
+q3b:    loop l1 q3a
+q4:     jr r0 0x08 0x08 q5
+        set l1 32
+q4a:    loop l0 q4b
+q4b:    loop l1 q4a
+q5:     jr r0 0x04 0x04 q6
+        set l1 64
+q5a:    loop l0 q5b
+q5b:    loop l1 q5a
+q6:     jr r0 0x02 0x02 qd
+        set l1 128
+q6a:    loop l0 q6b
+q6b:    loop l1 q6a
+qd:     jlast l0 sok
+        push imm=0 tag=sum
+        edge ANY mrx 0 tmo      ; B keeps quiet after a wrong CHK
+        jmp an2
+sok:    push imm=1 tag=sum
+ans:    jnot x.mrx an2          ; it has already started
+        edge B mrx 0 rdy tmo @ib
+an2:    sys untrack clr0        ; ---- the answer
+        set l0 0xFF
+        load B fifo wait rev
+an3:    set l1 8
+c:      tick @bt
+        bit B:mrx
+        get B:mrx @bt/2
+        loop l1 c
+        jr r1 0x80 0x00 s1
+        loop l0 s1
+s1:     jr r1 0x40 0x00 s2
+        loop l0 s1a
+s1a:    loop l0 s2
+s2:     jr r1 0x20 0x00 s3
+        set l1 4
+s2a:    loop l0 s2b
+s2b:    loop l1 s2a
+s3:     jr r1 0x10 0x00 s4
+        set l1 8
+s3a:    loop l0 s3b
+s3b:    loop l1 s3a
+s4:     jr r1 0x08 0x00 s5
+        set l1 16
+s4a:    loop l0 s4b
+s4b:    loop l1 s4a
+s5:     jr r1 0x04 0x00 s6
+        set l1 32
+s5a:    loop l0 s5b
+s5b:    loop l1 s5a
+s6:     jr r1 0x02 0x00 s7
+        set l1 64
+s6a:    loop l0 s6b
+s6b:    loop l1 s6a
+s7:     jr r1 0x01 0x00 sd
+        set l1 128
+s7a:    loop l0 s7b
+s7b:    loop l1 s7a
+sd:     tick @bt
+        bit B:mrx               ; ninth bit 1 on the last byte
+        jif sel0 sl
+        drv B mrx 0
+sl:     tick keep @bt/2
+        jif x.mrx lb
+        push r1 tag=answer rev
+        tick @bt
+        drv B mrx 1
+        get A:mtx @bt/2         ; r0 = 1: more than one byte
+        load B fifo wait rev
+        edge B mrx 0 tmo @bt
+        jmp an3
+lb:     push r1 tag=last rev
+        tick @bt
+        drv B mrx 1
+        tick keep @bt/2
+        jr r0 1 0 start         ; ACK or NAK alone
+        jr r1 0x80 0x80 u1
+        loop l0 u0a
+u0a:    loop l0 u1
+u1:     jr r1 0x40 0x40 u2
+        set l1 4
+u1a:    loop l0 u1b
+u1b:    loop l1 u1a
+u2:     jr r1 0x20 0x20 u3
+        set l1 8
+u2a:    loop l0 u2b
+u2b:    loop l1 u2a
+u3:     jr r1 0x10 0x10 u4
+        set l1 16
+u3a:    loop l0 u3b
+u3b:    loop l1 u3a
+u4:     jr r1 0x08 0x08 u5
+        set l1 32
+u4a:    loop l0 u4b
+u4b:    loop l1 u4a
+u5:     jr r1 0x04 0x04 u6
+        set l1 64
+u5a:    loop l0 u5b
+u5b:    loop l1 u5a
+u6:     jr r1 0x02 0x02 ud
+        set l1 128
+u6a:    loop l0 u6b
+u6b:    loop l1 u6a
+ud:     jlast l0 uok
+        push imm=0 tag=sum
+        jmp ack
+uok:    push imm=1 tag=sum
+ack:    load A fifo wait rev
+        edge A mtx 0 tmo @ib
+        set l1 8
+d:      tick @bt
+        bit A:mtx
+        get A:mtx @bt/2
+        loop l1 d
+        push r0 tag=ack rev
+        tick @bt
+        drv A mtx 0
+        tick @bt
+        drv A mtx 1
+        tick keep @bt/2
+        jr r0 0xFF 0x55 ans     ; RET 0xAA: once more
+        jmp start

@@ -15,3 +15,7 @@ runs
 tt
 sim/results.json
 test/gate_level_netlist.v
+formal/gate_*/
+formal/gate_*
+formal/gate/
+test/gate_level_cells.v

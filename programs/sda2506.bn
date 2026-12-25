@@ -1,0 +1,65 @@
+; Siemens SDA 2506: EEPROM with 128 bytes and three wires. A = controller, B = memory.
+; ce high: A sends a control word, lowest bit first, taken at the rising clock edge: [D0..D7] A0..A6 CB
+; ce falls: the word is complete. CB = 0: read. CB = 1: dat low = write, dat high = erase
+; ce low: read: 8 more clocks, B answers, lowest bit first. Write and erase: one clock starts it, ce rises when it is over
+;
+; Host of A, per transfer: the bytes of the control word, then the end mark, a byte of kind 3. Its lowest bit is the level of dat while ce falls:
+;   read  [addr, (3, 1)]      erase [0x80 | addr, (3, 1)]      write [data, 0x80 | addr, (3, 0)]
+; Host of B: one byte for every read.
+.name SDA2506
+.param HALF_US = 30             ; half a clock period
+.param PROG_MS = 20             ; how long A keeps ce low for a write or an erase, 1 to 128 (data sheet: 10 to 20)
+.pins clk dat ce
+.od dat
+.idle1 dat ce
+.time h = CLK * HALF_US / 1000000
+.time ms2 = CLK / 2000          ; half a millisecond
+.time ans = CLK / 40000         ; 25 us: sigrok's decoder allows a real memory this long to put out a bit after the clock has fallen
+.timeout CLK / 2000
+.need HALF_US > 26
+.need HALF_US < 250
+.tag read 0                     ; the address (a read)
+.tag write 1                    ; the address with bit 7 = CB = 1 (a write)
+.tag erase 2                    ; the address with bit 7 = CB = 1 (an erase)
+.tag value 3                    ; the byte to be written
+.tag data 4                     ; the byte that the memory has answered
+        edge A ce 1             ; ce first: a clock edge while ce is low would mean something
+        edge A clk 0 @h
+start:  sys frame clr0 clr1
+word:   load A fifo wait rev    ; the next byte of the control word, or the end mark
+        sys event
+        set l0 8
+b:      bit A:dat @h/2
+        choice A clk 1 ce @h    ; the clock rises: one more bit. ce falls: that was all
+        jmp take
+        jmp start               ; ce rises: cannot happen
+        jr r0 1 0 rd            ; the last bit was CB
+        jif x.dat er
+        push r0 rev tag=write
+        push r0h rev tag=value
+        jmp prog
+er:     push r0 rev tag=erase
+prog:   edge A clk 1 tmo @h     ; one clock starts the work
+        edge A clk 0 tmo @h
+        jnot roleA done
+        set l1 PROG_MS * 2      ; only A counts the time, the others wait for ce
+p:      tick @ms2 loop l1 p
+done:   edge A ce 1 @h
+        drv A dat z
+        jmp start
+take:   get A:dat @h/2
+        edge A clk 0 tmo @h loop l0 b
+        jmp word
+rd:     push r0 rev tag=read
+        drv A dat z @h/4
+        load B fifo else=0xFF rev
+        set l0 8
+r:      edge A clk 1 tmo @h
+        bit B:dat @h/4          ; early: the bit is there before the clock falls, and stays until the next clock rises
+        edge A clk 0 tmo @h
+        get B:dat @ans
+        loop l0 r
+        push r1 rev tag=data
+        edge A ce 1 tmo @h
+        drv B dat z
+        jmp start

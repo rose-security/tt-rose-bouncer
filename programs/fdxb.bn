@@ -1,0 +1,121 @@
+; FDX-B animal tag (ISO 11784/11785, pets and cattle, 134.2 kHz): 128 bits of differential biphase with a CRC. The reader's demodulated signal.
+; 32 periods of 134.2 kHz per bit (238 us). Every bit starts with an edge, a 0 has one more edge in the middle. Ten zeros and a one, then 13 bytes, least
+; significant bit first, with a 1 after each byte: 38 bits number, 10 country, 1 more data, 14 reserved, 1 animal, 16 CRC, 24 application bits.
+; CRC: x^16 + x^12 + x^5 + 1, start 0, over the 64 bits before it, highest power first.
+; Sources: https://en.wikipedia.org/wiki/ISO_11784_and_ISO_11785, https://github.com/RfidResearchGroup/proxmark3 (client/src/cmdlffdxb.c, common/crc16.c)
+; A's queue: 8 bytes and 3 application bytes. The chip makes and checks the CRC.
+.name FDX-B
+.param CARRIER = 134200
+.pins d
+.crc 16 0x1021
+.line table=0x1313 toggle
+.time bt = CLK*32/CARRIER
+.time b34 = CLK*24/CARRIER
+.time tb = CLK*36/CARRIER       ; receivers wait a bit longer than a bit for the edge. A: exactly a bit
+.tag start 0
+.tag data 1
+.tag ok 2                       ; 1 = the CRC is right
+.tag bad 3                      ; a control bit is not 1
+start:  sys frame line
+        jnot roleA hunt
+        set k2 CLK*32/CARRIER
+s:      jnot txne s
+rep:    set l0 10
+p:      load A imm=0
+        bit A:d line=0
+        get A:d line=0 @bt/4
+        bit A:d line=1 @bt/2
+        get A:d line=1 last @b34
+        tick @bt loop l0 p
+        load A imm=0xFF
+        bit A:d line=0
+        get A:d line=0 @bt/4
+        bit A:d line=1 @bt/2
+        get A:d line=1 last @b34
+        tick @bt
+        jmp go
+hunt:   drv A d z               ; (the middle starts to pass on the signal)
+        sys track=d
+y:      set l0 19               ; more than 18 half bits: nowhere else
+h:      tick @b34
+        jif long@b34 y
+        loop l0 h
+x:      get A:d line=0 @bt/4
+        tick @tb
+        jif long@tb y
+        jnot long@b34 x         ; the first whole bit is the 1
+go:     push imm=0 tag=start
+        set crc 0
+        set l1 8
+by:     load A fifo wait rev
+        set l0 8
+        sys untrack
+b:      bit A:d line=0
+        get A:d line=0 @bt/4
+        bit A:d line=1 @bt/2
+        get A:d line=1 last fold @b34
+        sys track=d             ; every bit starts with an edge: follow it
+        tick @tb
+        sys untrack
+        loop l0 b
+        push r0 tag=data rev
+        bit A:d line=0          ; control bit (the byte is followed by ones)
+        get A:d line=0 @bt/4
+        bit A:d line=1 @bt/2
+        get A:d line=1 last @b34
+        jr r0 1 0 err
+        sys track=d
+        tick @tb
+        loop l1 by
+        load A imm=0xFF         ; the control bits below
+        set l1 2
+cr:     set l0 8
+        sys untrack
+c:      bit A:d line=0 crc
+        get A:d line=0 crc @bt/4
+        bit A:d line=1 crc @bt/2
+        get A:d line=1 last crc fold @b34
+        sys track=d
+        tick @tb
+        sys untrack
+        loop l0 c
+        bit A:d line=0
+        get A:d line=0 @bt/4
+        bit A:d line=1 @bt/2
+        get A:d line=1 last @b34
+        jr r0 1 0 err
+        sys track=d
+        tick @tb
+        loop l1 cr
+        jif crcok good
+        push imm=0 tag=ok
+        jmp app
+good:   push imm=1 tag=ok
+app:    set l1 3
+ab:     load A fifo wait rev
+        set l0 8
+        sys untrack
+a:      bit A:d line=0
+        get A:d line=0 @bt/4
+        bit A:d line=1 @bt/2
+        get A:d line=1 last @b34
+        sys track=d
+        tick @tb
+        sys untrack
+        loop l0 a
+        push r0 tag=data rev
+        bit A:d line=0
+        get A:d line=0 @bt/4
+        bit A:d line=1 @bt/2
+        get A:d line=1 last @b34
+        jr r0 1 0 err
+        sys track=d
+        tick @tb
+        loop l1 ab
+        sys untrack
+        jnot roleA start        ; the tag repeats without a pause
+        jif txne rep
+        edge A d 0 @bt
+        jmp start
+err:    push imm=0 tag=bad
+        jmp start

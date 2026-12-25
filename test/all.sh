@@ -1,11 +1,19 @@
 #!/bin/bash
-# Everything except the layout and the planted bugs. About 5 minutes on a laptop.
+# Everything except the layout and the planted bugs. The parts run side by side: about 2 minutes on a laptop with 15 cores.
 cd "$(dirname "$0")/.." || exit 1
-bad=0; t() { local n=$1; shift; if out=$("$@" 2>&1); then echo "ok    $n: $(echo "$out" | grep -v '^$' | tail -1 | cut -c1-100)"; else echo "FAIL  $n"; echo "$out" | tail -15; bad=1; fi; }
-{ make -C model && make -C sim cosim board; } >/dev/null 2>&1 || { echo "the model or the simulators do not build"; exit 1; }
+D=$(mktemp -d); trap 'rm -rf "$D"' EXIT; n=0
+t() { local i=$1; shift; n=$((n + 1)); local f; f=$D/$(printf %02d $n); { if "$@" > "$f.log" 2>&1; then echo "ok    $i: $(grep -v '^$' "$f.log" | tail -1 | cut -c1-100)"; else echo "FAIL  $i"; tail -15 "$f.log"; touch "$D/bad"; fi; } > "$f.out" & }
+{ make -C model && make -C sim cosim board eth; } > "$D/build" 2>&1 || { tail -20 "$D/build"; echo "the model or the simulators do not build"; exit 1; }
+s=${1:-1}
 t "model by itself" ./model/build/selftest
-t "chip against model" ./sim/obj_cosim/cosim ${1:-1} 800 4000
-for x in t_basic t_middle t_firewall t_gate t_host; do t $x python3 test/$x.py; done
+for i in 0 1; do t "chip against model, seed $((s + i))" ./sim/obj_cosim/cosim $((s + i)) 800 4000; done
+t "hostile controller, select-wire languages" python3 test/t_break.py 400 "$s"
+t "languages behind transceivers" python3 test/t_xcvr.py
+for x in t_basic t_middle t_firewall t_gate t_host t_late t_first t_manual t_chain t_links; do t $x python3 test/$x.py; done
+command -v iverilog > /dev/null && t "flash gate with real delays, hostile controller" test/t_gate_time.sh
+for x in rmii_tx rmii_rx rmii_rx_neg duplex firewall tricks man_rx man_tx guard race regs; do t "Ethernet, $x" ./sim/obj_eth/eth $x "$s"; done
+wait
 t "all languages" python3 test/run.py
-command -v cocotb-config >/dev/null && t "Tiny Tapeout test" sh -c 'cd test && make -B FST= && ! grep -q "<failure" results.xml && echo "3 tests"' || echo "skip  Tiny Tapeout test (no cocotb here)"
-exit $bad
+command -v cocotb-config > /dev/null && t "Tiny Tapeout test" sh -c 'cd test && make -B FST= && ! grep -q "<failure" results.xml && echo "$(grep -o "<testcase" results.xml | grep -c .) tests, 0 failed"'
+wait; cat "$D"/*.out; command -v cocotb-config > /dev/null || echo "skip  Tiny Tapeout test (no cocotb here)"
+[ ! -e "$D/bad" ]

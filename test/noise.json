@@ -1,0 +1,7802 @@
+{
+"ir-kaseikyo": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"ir-sharp": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: listener"
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"t55xx": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"somfy": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"pt2262": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"ir-jvc": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"cec": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"ir-samsung": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"ir-nec": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"ir-rca": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"nexa": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"ev1527": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"second try",
+"wrong at first: B, listener"
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"nmea": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"second try",
+"wrong at first: listener, middle"
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"qi": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"ir-rc6": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"dcf77": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"em4305": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"second try",
+"wrong at first: B, listener"
+],
+[
+true,
+3,
+"second try",
+"wrong at first: left listener, middle"
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"dali": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"ir-lego": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"morse": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"mdb": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"iso9141": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"ppm": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"modbus-ascii": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"ir-sirc": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"magstripe": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"ax25": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"dsi": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"adb": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: listener"
+]
+],
+"pocsag": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"opentherm": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"ir-rc5": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"kwp2000": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"dcc": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"motorola": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"sdi12": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"em4100": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"irig-b": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"iec": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"baudot": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"fdx-b": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"j1708": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"modbus": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"ibus": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"uart-7o1": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"servo": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"hcsr04": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"second try",
+"wrong at first: A, listener, left listener, middle"
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"second try",
+"wrong at first: A"
+],
+[
+false,
+2,
+"second try",
+"wrong at first: A"
+],
+[
+true,
+3,
+"second try",
+"wrong at first: A"
+],
+[
+false,
+3,
+"second try",
+"wrong at first: A"
+]
+],
+"track2": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"hdq": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"sda2506": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"lin": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"wiegand26": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"second try",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+1,
+"second try",
+"wrong at first: B, listener"
+],
+[
+true,
+2,
+"second try",
+"wrong at first: B, listener"
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+false,
+3,
+"second try",
+"wrong at first: B, listener"
+]
+],
+"dsmr-p1": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"second try",
+"wrong at first: B, listener"
+],
+[
+true,
+3,
+"second try",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"sport": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"second try",
+"wrong at first: listener"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"zacwire": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"ps2": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: B"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: B"
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: B"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: B"
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"ps2-command": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"second try",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"second try",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"dht22": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"j1850": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"knx": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"iso7816": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"j1850-pwm": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"irda": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"onewire": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"sent-spc": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"midi": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"iso15693": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"second try",
+"wrong at first: B, listener"
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"lonworks": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"localtalk": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"xt-keyboard": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"xt-keyboard-9": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"gameboy": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"iso7816-error": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"usb-pd": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: B, listener"
+]
+],
+"s88": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"second try",
+"wrong at first: B, listener"
+]
+],
+"slip": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"second try",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"second try",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"second try",
+"wrong at first: B, listener"
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"ws2801": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"sbus": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"sccb": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"sccb-no-ack": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"uart-8e1": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"sent": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: B, listener"
+]
+],
+"uart-8n1": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"arinc429": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"second try",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"second try",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+2,
+"second try",
+"wrong at first: B, listener"
+],
+[
+true,
+3,
+"second try",
+"wrong at first: listener"
+],
+[
+false,
+3,
+"second try",
+"wrong at first: B, listener"
+]
+],
+"autobaud": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"i2c-10bit": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"second try",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"iso14443a": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"can-fd": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"crsf": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"psi5": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"swim": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"profibus": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"i2c-back-to-back": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"dmx512": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"can": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"as-interface": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"i2c": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"pmbus": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"second try",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+1,
+"second try",
+"wrong at first: B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"second try",
+"wrong at first: B, listener"
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"eeprom-24xx": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"playstation": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"second try",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"second try",
+"wrong at first: A, B, listener"
+]
+],
+"can-fd-1M": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"usb-ls": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: B, listener"
+]
+],
+"snes": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"second try",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"second try",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"ws2812": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"pcm-short": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"avr-isp": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"sht1x": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"flexray-2M5": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: B, listener"
+]
+],
+"dshot-bidir": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"second try",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: B, listener"
+]
+],
+"parallel": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"tm1637": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"second try",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"joybus": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"sdcard": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"second try",
+"wrong at first: B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"jtag": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"mil1553": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"flexray": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: B, listener"
+]
+],
+"usb-fs-stuff": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"dshot600": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"swd": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"second try",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"mdio": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"second try",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"ds1302": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"c2": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"avr-pdi": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"endat": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"biss-c": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"tdm": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"spdif": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: B, listener"
+]
+],
+"max7219": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"pic-icsp": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"uart-3M": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"hx711": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"hdlc": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"apa102": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: B, listener"
+]
+],
+"usb-fs": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: A"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: A"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A"
+]
+],
+"microwire": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"ssi": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"spiflash-dual-continuous": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"avr-pdi-break": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"left-justified": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"aes3": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: B, listener"
+]
+],
+"i2s": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"spi-3wire": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"tlc5620": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"second try",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"second try",
+"wrong at first: B, listener"
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"shift595": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"spacewire": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: B, listener"
+]
+],
+"spi-mode0": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"spi-mode1": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"spi-mode3": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"quadrature": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"spi-mode2": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"spi-lsb": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"spiflash-dual": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"lcd-9bit": [
+[
+true,
+0,
+"at once",
+""
+],
+[
+false,
+0,
+"at once",
+""
+],
+[
+true,
+1,
+"at once",
+""
+],
+[
+false,
+1,
+"at once",
+""
+],
+[
+true,
+2,
+"at once",
+""
+],
+[
+false,
+2,
+"at once",
+""
+],
+[
+true,
+3,
+"at once",
+""
+],
+[
+false,
+3,
+"at once",
+""
+]
+],
+"pdm": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"spy-bi-wire": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: A, B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: A, B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: A, B, listener"
+]
+],
+"spdif-48k": [
+[
+true,
+0,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+0,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+1,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+1,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+2,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+2,
+"cores started again",
+"wrong at first: B, listener"
+],
+[
+true,
+3,
+"cores started again",
+"wrong at first: B, listener, left listener, middle"
+],
+[
+false,
+3,
+"cores started again",
+"wrong at first: B, listener"
+]
+]
+}

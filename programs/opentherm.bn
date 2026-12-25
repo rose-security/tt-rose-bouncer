@@ -1,0 +1,81 @@
+; OpenTherm, thermostat (A, master) and boiler (B, slave): 1000 bit/s Manchester on two wires. The program makes and checks parity, waits for the answer and keeps the pauses.
+; A frame: start bit 1, 32 bits, stop bit 1. 1 = active then idle, 0 = idle then active. The 32 bits: parity (even), type (3 bits), four zeros, data id, 16 bit value; bit 31 first.
+; The boiler answers 20 to 800 ms after the end of the question, the thermostat waits at least 100 ms before the next one.
+; The master sends with voltage, the slave with current, so there is one pin for each direction: "m" and "s", both 0 = idle.
+; The edge in the middle of every bit starts the timer again, so a bit may last 0.9 to 1.15 ms.
+; A's queue: 4 bytes per question, the parity bit = 0. B's queue: the same per answer; an empty queue means no answer.
+; https://support.wirenboard.com/uploads/short-url/oyYjzxy1Yrz5MB1zi3wHE068KU0.pdf (OpenTherm protocol specification 2.2)
+.name OpenTherm
+.param BIT = 1000               ; microseconds
+.param TRIES = 5                ; the longest wait for an answer, in steps of 160 bits (5 = 800 ms)
+.param U = max(1, min(BIT // 250, 240000000 // CLK))    ; one timer step in microseconds
+.pins m s
+.crc 1 1
+.pre CLK/1000000*U-1
+.time bt = BIT / U
+.time b34 = BIT * 3 / 4 / U
+.time answer = 21 * BIT / U
+.time pause = 102 * BIT / U
+.timeout 1.4 * BIT / U
+.tag m 0                        ; the four bytes of a question
+.tag s 1                        ; the four bytes of an answer
+.tag ok 2                       ; 1 = parity right
+.tag none 3                     ; no answer, or a frame that broke off
+        jnot tmo start
+        loop l0 wait
+        push imm=0 tag=none
+start:  sys frame
+        set tmo 1.4 * BIT / U
+        set crc 0
+        set l1 4
+        load A fifo wait
+        edge A m 1 @pause
+        edge A m 0 tmo @bt/2    ; the middle of the start bit
+mb:     set l0 8
+a:      bit A:m @bt/2           ; first half of a bit = its value
+        get A:m fold @b34
+        jr r0 1 1 a1
+        edge A m 1 tmo @bt
+        jmp a2
+a1:     edge A m 0 tmo @bt
+a2:     loop l0 a
+        push r0 tag=m
+        jlast l1 mstop
+        load A fifo wait
+        loop l1 mb
+mstop:  drv A m 1 @bt/2
+        tick keep @b34
+        edge A m 0 tmo @bt
+        jif crcok mok
+        push imm=0 tag=ok
+        jmp mdone
+mok:    push imm=1 tag=ok
+mdone:  set tmo 160 * BIT / U
+        set l0 TRIES
+wait:   edge B s 1 rdy tmo @answer
+        set tmo 1.4 * BIT / U
+        load B fifo wait
+        set crc 0
+        set l1 4
+        set l0 1                ; if it breaks off now, there is no more waiting
+        edge B s 0 tmo @bt/2
+sb:     set l0 8
+b:      bit B:s @bt/2
+        get B:s fold @b34
+        jr r1 1 1 b1
+        edge B s 1 tmo @bt
+        jmp b2
+b1:     edge B s 0 tmo @bt
+b2:     loop l0 b
+        push r1 tag=s
+        jlast l1 sstop
+        load B fifo wait
+        loop l1 sb
+sstop:  drv B s 1 @bt/2
+        tick keep @b34
+        edge B s 0 tmo @bt
+        jif crcok sok
+        push imm=0 tag=ok
+        jmp start
+sok:    push imm=1 tag=ok
+        jmp start

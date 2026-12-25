@@ -6,18 +6,24 @@
 .line table=0x0F0F
 .tag data 0
 .tag end 1
+.timeout 12000 all              ; a stretched zero lasts up to 9.9 ms
         drv A d 0
-start:  jnot roleA rx
-        load A fifo wait
-        set l0 16               ; preamble: ones, then a 0
+start:  sys frame
+        jnot roleA rx
+        set l0 15               ; preamble: ones, then a 0
 p:      edge A d 1 @58
         edge A d 0 @58 loop l0 p
+i:      jif txne go             ; the track never rests: more ones until the host has a packet
+        edge A d 1 @58
+        edge A d 0 @58
+        jmp i
+go:     load A fifo
         edge A d 1 @58
         edge A d 0 @100
         edge A d 1 @100
         jmp by
 rx:     set l0 10               ; receivers want at least 10 ones
-r:      edge A d 1
+r:      edge A d 1 idle
         edge A d 0
         jif long@79 rx
         loop l0 r
@@ -45,5 +51,4 @@ f:      edge A d 0 @100         ; framing bit: 0 = one more byte, 1 = end
         jmp by
 last:   edge A d 0 @58
 fin:    push imm=0 tag=end
-        edge A d 1 @58
         jmp start

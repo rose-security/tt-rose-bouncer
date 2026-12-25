@@ -1,0 +1,37 @@
+; HC-SR04 ultrasonic distance sensor: A sends a trigger pulse, B answers with a pulse as long as the sound was on its way.
+; Trigger: 10 us high. The sensor sends 8 periods of 40 kHz, then raises echo. Distance in cm = echo time in us / 58. Without an echo
+; the pulse is about 38 ms long (this number comes from tutorials, not from the data sheet). The timer counts microseconds, everybody measures the echo and reports the time in two bytes.
+; Sources: https://web.eece.maine.edu/~zhu/book/lab/HC-SR04%20User%20Manual.pdf, https://www-users.york.ac.uk/~mjf5/roach/Datasheets/HCSR04_Manual.pdf
+; A's queue: any item starts a measurement. B's queue: the distance in cm (1 to 255); (1, 0) = no echo.
+.name HC-SR04
+.param REST = 20000             ; A waits so long after an echo, us (more than 60 ms from trigger to trigger is recommended)
+.param NONE = 38000             ; length of the pulse without an echo, us
+.pins trig echo
+.pre CLK/1000000-1
+.time burst = 450               ; from the trigger to the echo pulse: 8 periods and some software (a guess)
+.time none = NONE
+.time rest = REST
+.tag hi 0
+.tag lo 1
+.timeout 60000 all              ; the longest echo lasts 38 ms
+        drv A trig 0
+        drv B echo 0
+start:  sys frame
+        load A fifo wait
+        edge A trig 1 @rest idle
+        edge A trig 0 @10
+        load B fifo wait
+        jnot roleB rx
+        sys leno
+        edge B echo 1 @burst
+        jif sel0 far
+w:      tick @58 loop l1 w
+        edge B echo 0
+        jmp start
+far:    edge B echo 0 @none
+        jmp start
+rx:     edge B echo 1
+        edge B echo 0
+        push tch tag=hi
+        push tc tag=lo
+        jmp start

@@ -1,0 +1,47 @@
+; APA102 / DotStar LED strip: clock and data, no latch wire. The LEDs take the data at the rising clock edge.
+; A string is 32 zero bits, then 4 bytes per LED: 111 + 5 bits of brightness, blue, green, red.
+; Every LED delays the data by half a clock, so more clocks must follow the last LED: here 32, enough for 64 LEDs.
+; They are zeros, so nothing can be taken for one more LED. The receiver looks for 32 zeros in a row, at any position.
+; A's queue: 4 bytes per LED, then 0 = end of the string.
+; Source: https://cpldcpu.com/2014/11/30/understanding-the-apa102-superled/
+.name APA102
+.param HALF = 10
+.param TAIL = 32                ; clocks after the last LED, at least half the number of LEDs, 9 or more
+.pins ci di
+.tag bright 0
+.tag colour 1                   ; blue, green, red
+.tag end 2
+        edge A ci 0 @HALF
+start:  sys frame
+        load A fifo wait
+        drv A di 0
+z0:     set l0 32
+z:      edge A ci 1 @HALF
+        get A:di crc            ; crc: sample without moving A's byte
+        edge A ci 0 @HALF
+        jr r0 1 1 z0            ; a one: this is not the start, count again
+        loop l0 z
+led:    set l0 8
+f:      bit A:di
+        edge A ci 1 @HALF
+        get A:di
+        edge A ci 0 @HALF loop l0 f
+        jrn r0 0xE0 0xE0 fin    ; does not start with 111: no LED, the string is over
+        push r0 tag=bright
+        set l1 3
+cb:     load A fifo wait
+        set l0 8
+c:      bit A:di
+        edge A ci 1 @HALF
+        get A:di
+        edge A ci 0 @HALF loop l0 c
+        push r0 tag=colour
+        loop l1 cb
+        load A fifo wait
+        jmp led
+fin:    push imm=0 tag=end
+        drv A di 0
+        set l0 TAIL-8
+t:      edge A ci 1 @HALF
+        edge A ci 0 @HALF loop l0 t
+        jmp start

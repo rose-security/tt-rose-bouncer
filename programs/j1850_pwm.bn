@@ -1,0 +1,88 @@
+; SAE J1850 PWM (Ford cars, 41.6 kbit/s): a bit lasts 24 us, the bus is active for the first 8 us (1) or 16 us (0). The program makes and checks the CRC and takes an in-frame response.
+; Start of frame: 32 us active, 16 us rest. Then the bytes, bit 7 first. No new bit for 48 us = end of the data: now a receiver (B) may put in one byte.
+; No new bit for 72 us = end of the frame, the next one may start after 96 us. CRC-8: polynomial 0x1D, start value 0xFF, sent inverted.
+; The pin is bus-: active = low, any node can pull it low, so a 0 wins the arbitration. bus+ is its mirror image, a transistor on the board makes it.
+; A's queue: the bytes, then (1, 0): the program adds the CRC. B's queue: one byte for every good frame that it answers; empty = no answer.
+; https://www.electronicdesign.com/home/article/21200136/computer-networks-take-to-the-road-part-1
+.name SAE J1850 PWM
+.param BAD = 0                  ; 1: spoil the CRC on purpose (test)
+.pins b
+.od b
+.idle1 b
+.crc 8 0x1D
+.line table=0xF0F0 crcinv
+.param U = CLK / 1000000
+.time t48 = 48 * U
+.time t64 = 64 * U
+.time t72 = 72 * U
+.timeout 36 * U
+.tag data 0                     ; also the CRC byte
+.tag crc 1                      ; 1 = right
+.tag ifr 2
+        jnot tmo start
+        jlast l1 judge          ; no new bit: the data are over
+start:  sys frame
+        set crc 0xFF000000
+        set l1 1
+        load A fifo wait
+        edge A b 0 @t64
+        tick @t48/2
+        jif x.b start           ; too short for a start of frame
+        drv A b 1 @t64/8
+        tick keep @t64/4
+by:     set l0 8
+a:      edge A b 0 tmo @t48/2
+        bit A:b @t64/8
+        get A:b fold arb @t48/4
+        drv A b 1 @t64/4
+        tick keep @t72/4        ; let the wire rise before anybody looks for the next edge
+        loop l0 a
+        push r0 tag=data
+        load A fifo wait
+        jnot sel0 by
+        set l0 8                ; only the sender comes here
+c:      edge A b 0 @t48/2
+.if BAD
+        bit A:b @t64/8
+.else
+        bit A:b crc @t64/8
+.endif
+        get A:b crc fold arb @t48/4
+        drv A b 1 @t64/4
+        tick keep @t72/4
+        loop l0 c
+        push r0 tag=data
+.if BAD
+        set crc 0
+.else
+        set crc 0xC4000000      ; what the others have in the register now
+.endif
+        edge ANY b 0 tmo
+        jmp start
+; a right frame leaves 0xC4 = 11000100: feed that in and the register is empty. The wire rests at 1
+judge:  get B:b fold
+        get B:b fold
+        get B:b crc fold        ; "crc" turns it into a 0
+        get B:b crc fold
+        get B:b crc fold
+        get B:b fold
+        get B:b crc fold
+        get B:b crc fold
+        set l1 0
+        jif crcok good
+        push imm=0 tag=crc
+        jmp start
+good:   push imm=1 tag=crc
+        edge B b 0 rdy tmo @t48/4
+        load B fifo wait
+        set l0 8
+i:      bit B:b @t64/8
+        get B:b arb @t48/4
+        drv B b 1 @t64/4
+        tick keep @t72/4
+        jlast l0 idone
+        edge B b 0 tmo @t48/2
+        loop l0 i
+idone:  push r1 tag=ifr
+        tick @t72
+        jmp start

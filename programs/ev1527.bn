@@ -1,0 +1,42 @@
+; EV1527 learning-code remotes (433 MHz door sensors, key fobs): receivers learn the clock from every frame. Demodulated signal, idle low.
+; All times are multiples of the chip's own unit LCK, which a resistor sets (often near 0.35 ms, never exact). Frame: sync = 1 high, 31 low,
+; then 24 bits, most significant bit first: 20 bits code, 4 bits keys. A 0 is 1 high + 3 low, a 1 is 3 high + 1 low. Frames repeat while a key is held.
+; Source: EV1527 data sheet, https://hobbielektronika.hu/forum/getfile.php?id=357682
+; A's queue: 3 bytes per frame. Receivers measure the high pulse of the sync and look at every bit two of these units after its rising edge.
+.name EV1527
+.param LCK = 350                ; A's unit in us
+.pins d
+.pre CLK/1000000-1
+.time u = LCK                   ; receivers put here what they measured
+.time gap = LCK * 31
+.time quiet = 4000              ; longer than any pause inside a frame
+.tag data 0
+.timeout LCK * 10 all           ; no part of a word is longer than 3 LCK
+start:  sys frame
+        jnot roleA hunt
+        load A fifo wait
+        edge A d 1 @u idle  ; sync
+        edge A d 0 @u idle
+        edge A d 1 @gap idle
+        jmp go
+hunt:   edge A d 1 idle
+        edge A d 0 idle
+        sys learn               ; the sync pulse is one unit long
+        edge A d 1 idle
+        jnot long@quiet hunt    ; it was not the sync: I came in the middle of a frame
+go:     set l1 3
+by:     set l0 8
+b:      bit A:d @u              ; T = 0 is the rising edge. A 0 falls after one unit
+        tick @u
+        get A:d @u              ; two units after the edge
+        tick @u
+        edge A d 0 @u           ; a 1 falls after three
+        jlast l0 e
+        edge A d 1 @u
+        loop l0 b
+e:      push r0 tag=data
+        jlast l1 start
+        load A fifo wait
+        edge A d 1 @u
+        loop l1 by
+        jmp start

@@ -1,0 +1,24 @@
+; Parallel bus with a clock: three data lines, one number (0 to 7) for every rising edge of clk.
+; A owns all wires. The data is steady for half a clock before the rising edge and until the clock has fallen.
+.name Parallel
+.param KHZ = 100                ; highest clock on the wire. The clock rests low while A's host has nothing to send
+.pins clk d0 d1 d2
+.time h = CLK / (KHZ * 2000)    ; half a clock period
+.tag item 0
+        edge A clk 0            ; everybody waits until the clock rests
+start:  sys frame
+        load A fifo wait rev    ; lowest bit first
+        sys event               ; the wait for the host does not count as set-up time
+        bit A:d0                ; the lines get their bits one after the other, long before the clock.
+        get A:d0                ; `get` only moves A on to its next bit. What the others read here is thrown away below
+        bit A:d1
+        get A:d1
+        bit A:d2
+        edge A clk 1 @h         ; the clock rises: now all three lines count
+        sys clr0
+        get A:d2                ; highest bit first, so that r0 holds the number
+        get A:d1
+        get A:d0
+        push r0 tag=item
+        edge A clk 0 @h
+        jmp start

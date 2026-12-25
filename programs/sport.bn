@@ -1,0 +1,178 @@
+; FrSky S.Port telemetry (radio control): 57600 baud 8N1, inverted (idle low), one wire. The receiver (A) polls 0x7E, ID. The sensor (B) with that ID answers with 8 bytes.
+; Answer: type 0x10, value id (2 bytes), value (4 bytes), check. The program does the byte stuffing: 0x7E and 0x7D inside the answer go out as 0x7D 0x5E and 0x7D 0x5D.
+; The 8 bytes, added with the carry put back in, give 0xFF: their sum is a multiple of 255. An 8-bit CRC register with a primitive polynomial has 255 states,
+; so one step per unit brings it back to 0. 0x7D has already made 125 steps: that is right for 0x7D 0x5D, and 0x7D 0x5E needs one more.
+; A's queue: the ID bytes (with their 3 check bits), one per poll. B's queue: the 8 bytes of an answer, not stuffed. An empty queue means no answer.
+; https://github.com/yaapu/FrskyTelemetryScript/wiki/FrSky-SPort-protocol-specs (frame) and
+; https://github.com/betaflight/betaflight/blob/master/src/main/telemetry/smartport.c (speed, inversion, stuffing, checksum)
+.name FrSky S.Port
+.param BAUD = 57600
+.param GAP = 800                ; the shortest pause before a poll in microseconds (the host sets the pace: a receiver polls every 12 ms)
+.pins d
+.line table=0x0F0F
+.crc 8 0x1D                     ; x^8 + x^4 + x^3 + x^2 + 1
+.time bt = CLK / BAUD
+.time resp = CLK / 1000000 * 500 + 2 * CLK / BAUD      ; the answer starts 0.5 ms after the poll
+.time gap = CLK / 1000000 * GAP
+.timeout CLK / 1000000 * 800
+.tag poll 0
+.tag data 1
+.tag ok 2                       ; 1 = check byte right, 0 = wrong
+.tag none 3                     ; no answer
+        jnot tmo start
+        push imm=0 tag=none
+start:  sys frame
+        load A imm=0x7E
+        edge A d 1 rdy @gap
+        set l0 8
+h:      tick @bt
+        bit A:d line=0
+        get A:d line=0 last @bt/2
+        loop l0 h
+        tick @bt
+        drv A d 0
+        tick keep @bt/2
+        jrn r0 0xFF 0x7E start
+id:     load A fifo wait rev
+        edge A d 1 @bt
+        set l0 8
+i:      tick @bt
+        bit A:d line=0
+        get A:d line=0 last @bt/2
+        loop l0 i
+        push r0 tag=poll rev
+        tick @bt
+        drv A d 0
+        sys clr0
+        get A:d line=0 last @bt/2       ; r0 = 1. It gets one more 1 with every byte of the answer
+        drv A d z
+        set crc 0
+        jif txne n1             ; nobody but B needs this
+        jif roleB quiet
+n1:     load B fifo rev
+        jnot roleB first
+        jmp look
+first:  edge B d 1 tmo @resp
+        jmp ch
+quiet:  edge A d 1 tmo          ; B has nothing to say: only the timeout ends this
+        jmp start
+; B looks at its byte: count it down
+look:   sys leno
+        set l0 125
+k0:     loop l1 k1
+k1:     loop l0 k0
+        jlast l1 e7e            ; it was 126 = 0x7E
+        set l0 64
+k2:     loop l1 k3
+k3:     loop l0 k2
+        jlast l1 e7d            ; it was 190 = 0x7D, bit 0 first
+        jmp send
+e7e:    load B imm=rev8(0x7D)
+        set l1 1
+        jmp send
+e7d:    load B imm=rev8(0x7D)
+        set l1 2
+send:   jr r0 0xFF 1 first
+go:     edge B d 1 @bt
+ch:     set l0 8
+c:      tick @bt
+        bit B:d line=0
+        get B:d line=0 last @bt/2
+        loop l0 c
+        jr r1 0x80 0 w1
+        sys fold0
+w1:     jr r1 0x40 0 w2
+        sys fold0
+        sys fold0
+w2:     jr r1 0x20 0 w3
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+w3:     jr r1 0x10 0 w4
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+w4:     jr r1 0x08 0 w5
+        set l0 2
+w4a:    sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        loop l0 w4a
+w5:     jr r1 0x04 0 w6
+        set l0 4
+w5a:    sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        loop l0 w5a
+w6:     jr r1 0x02 0 w7
+        set l0 8
+w6a:    sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        loop l0 w6a
+w7:     jr r1 0x01 0 wd
+        set l0 16
+w7a:    sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        sys fold0
+        loop l0 w7a
+wd:     tick @bt
+        drv B d 0
+        tick keep @bt/2
+        jrn r1 0xFF rev8(0x7D) plain
+        load B imm=rev8(0x5E)
+        jlast l1 e1
+        load B imm=rev8(0x5D)
+e1:     edge B d 1 @bt
+        set l0 8
+e:      tick @bt
+        bit B:d line=0
+        get B:d line=0 last @bt/2
+        loop l0 e
+        tick @bt
+        drv B d 0
+        tick keep @bt/2
+        jr r1 0xFF rev8(0x5E) x7e
+        push imm=0x7D tag=data
+        jmp next
+x7e:    sys fold0
+        push imm=0x7E tag=data
+        jmp next
+plain:  push r1 tag=data rev
+next:   jr r0 0x80 0x80 done    ; that was the eighth byte
+        get A:d line=0 last
+        load B fifo wait rev
+        jif roleB look
+        jmp go
+done:   drv B d z
+        jif crcok good
+        push imm=0 tag=ok
+        jmp start
+good:   push imm=1 tag=ok
+        jmp start
