@@ -186,6 +186,7 @@ if __name__ == '__main__':
     Ls = [L for L in languages.ALL if not want or L['name'] in want or L['prog'] in want]
     if 'MHZ' in os.environ: Ls = [L for L in Ls if '.need CLK' not in open(os.path.join(PDIR, L['prog'] + '.bn')).read()]
     lost = [w for w in want if not any(w in (L['name'], L['prog']) for L in languages.ALL)]; assert not lost, f'no such setup: {lost}'
+    if os.environ.get('PART'): k, n = map(int, os.environ['PART'].split('/')); Ls = sorted(Ls, key=lambda x: -x['us'])[k - 1::n]           # PART=2/3: the second third
     bad = 0; res = {}; cov = {}; N = 9999 if '-v' in sys.argv else 330
     with ProcessPoolExecutor(min(12, os.cpu_count() or 4)) as ex:
         fu = {(x['name'], m): ex.submit(job, x['name'], m) for x in sorted(Ls, key=lambda x: -x['us']) for m in (True, False)}           # the longest first: nobody waits for a straggler
@@ -200,5 +201,5 @@ if __name__ == '__main__':
                 for e in es: k = e.split(': ', 1); seen.setdefault(k[-1], []).append(k[0])
                 for e, who in seen.items(): print(f"   {w}: {', '.join(who)}: {e}"[:N])
             res[name] = dict(prog=L['prog'], title=L.get('title', name), one=ok[0], middle=ok[1], sigrok=(' + '.join(x.split(':')[0] for x in L['sigrok'][0].split(',')) if L.get('sigrok') else None), own=bool(L.get('check')), words=r[0]['words'])
-    if not want and 'MHZ' not in os.environ and 'SEED' not in os.environ: json.dump(res, open(os.path.join(HERE, 'results.json'), 'w'), indent=1)
+    if not want and not os.environ.get('PART') and 'MHZ' not in os.environ and 'SEED' not in os.environ: json.dump(res, open(os.path.join(HERE, 'results.json'), 'w'), indent=1)
     coverage(cov, '-c' in sys.argv); print(f'{len(Ls)} languages, {bad} problems'); sys.exit(bad > 0)

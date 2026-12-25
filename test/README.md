@@ -26,7 +26,7 @@
 | `python3 test/t_basic.py`, `t_middle.py` | UART, SPI, I2C in detail | sigrok-cli |
 | `python3 -I tools/cdc.py netlist.nl.v` | every place where two clocks meet, on the netlist after synthesis | a LibreLane run |
 | `python3 test/t_links.py` | do all links in the documents lead somewhere? | |
-| `test/all.sh` | everything that needs no layout, all parts side by side; the Tiny Tapeout test only if cocotb is there | |
+| `test/all.sh` | everything that needs no layout, all parts side by side; the Tiny Tapeout test only if cocotb is there. `PART=2/3 test/all.sh`: the second third, GitHub runs three parts at once | |
 | `PDK_ROOT=... test/layout.sh run-folder` | everything that needs the finished layout, in one go: violations, the two clocks, the delays that the proof needs, the Tiny Tapeout test on the netlist, the hostile controller in three corners | a LibreLane run, cocotb, Icarus |
 | `python3 test/mutants.py 90 12 4` | plants 90 bugs, one at a time (seed 12, 4 jobs), and checks that a test fails. A fourth word picks the part: `core`, `edge` or `eth` | |
 

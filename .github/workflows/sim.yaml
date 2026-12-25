@@ -4,7 +4,11 @@ on: [push, workflow_dispatch]
 jobs:
   sim:
     runs-on: ubuntu-26.04
-    timeout-minutes: 60
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/3, 2/3, 3/3]
     steps:
       - uses: actions/checkout@v7
       - name: Install Verilator, Icarus and sigrok
@@ -14,4 +18,4 @@ jobs:
           python-version: '3.11'
       - run: pip install -r test/requirements.txt
       - name: Run everything
-        run: verilator --version && test/all.sh
+        run: verilator --version && PART=${{ matrix.part }} test/all.sh
