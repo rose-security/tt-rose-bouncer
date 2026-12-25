@@ -81,8 +81,9 @@ struct Board {
 extern "C" {
 static int seed = 1;
 void bs_seed(int s) { seed = s; }
-Board* bs_new(int nets) { auto* b = new Board; b->nets = nets; b->cx.randReset(2); b->cx.randSeed(seed++); return b; }
-void bs_free(Board* b) { for (auto& c : b->ch) { c.v->final(); delete c.v; } delete b; }
+Board* bs_new(int nets) { auto* b = new Board; b->cx.threads(1); b->nets = nets; b->cx.randReset(2); b->cx.randSeed(seed++); return b; }
+// Verilator takes chips off the context that was used last. That may be another board, already gone: then this waits for ever on Linux.
+void bs_free(Board* b) { Verilated::threadContextp(&b->cx); for (auto& c : b->ch) { c.v->final(); delete c.v; } delete b; }
 int bs_chip(Board* b, uint64_t half_ps, uint64_t phase_ps) {
   Chip c; c.v = new V(&b->cx); c.half = half_ps; c.next = b->t + phase_ps + half_ps; c.clk = false; c.in = 1;
   c.v->ena = 1; c.v->rst_n = 1; c.v->clk = 0; c.v->ui_in = 1; c.v->uio_in = 0;

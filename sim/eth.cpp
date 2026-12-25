@@ -73,11 +73,11 @@ struct Chip {
   vector<pair<uint64_t, uint8_t>> wire;                          // 10BASE-T output: {p, m} changes
   uint8_t pm = 0; bool rec = false;
   Chip(double mhz, uint64_t seed) : per(1e6 / mhz) {
-    cx.randReset(2); cx.randSeed(int(seed & 0x7FFFFFFF)); v = new V(&cx); px = Phy{{}, 5, 3, 4}; py = Phy{{}, 16, 6, 7};
+    cx.threads(1); cx.randReset(2); cx.randSeed(int(seed & 0x7FFFFFFF)); v = new V(&cx); px = Phy{{}, 5, 3, 4}; py = Phy{{}, 16, 6, 7};
     v->ena = 1; v->rst_n = 1; v->clk = 0; v->ui_in = 1; v->uio_in = 0; for (int i = 0; i < 9; i++) { v->clk = i & 1; v->eval(); }
     v->rst_n = 0; v->eval(); run(3); v->rst_n = 1; run(8);
   }
-  ~Chip() { v->final(); delete v; }
+  ~Chip() { Verilated::threadContextp(&cx); v->final(); delete v; }
   void pin(int p, bool b) { if (p < 8) ui = b ? ui | 1 << p : ui & ~(1 << p); else uio = b ? uio | 1 << (p - 16) : uio & ~(1 << (p - 16)); }
   void phy(Phy& p) { Di x = {0, 0}; if (!p.q.empty()) { x = p.q.front(); p.q.pop_front(); } pin(p.d0, x.d & 1); pin(p.d1, x.d >> 1); pin(p.crs, x.v); }
   void ev() { v->ui_in = ui; v->uio_in = uio; v->eval(); }

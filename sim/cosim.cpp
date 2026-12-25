@@ -58,7 +58,7 @@ int main(int argc, char** argv) {
   uint64_t total = 0; map<int, uint64_t> cov, rolecov;
   for (int run = 0; run < runs; run++) {
     uint64_t s = seed * 1000003ull + run; rg.seed(s);
-    VerilatedContext cx; cx.commandArgs(argc, argv); cx.randReset(0);
+    VerilatedContext cx; cx.threads(1); cx.commandArgs(argc, argv); cx.randReset(0);
     V* v = new V(&cx); Model m(NC); m.reset();
     v->clk = 0; v->rst_n = 0; v->bus_we = v->bus_rp = v->bus_re = 0; v->log_push = 0; v->uo_pad = 0; v->eval();
     v->clk = 1; v->eval(); v->clk = 0; v->rst_n = 1; v->eval();
