@@ -4,11 +4,21 @@
 
 **A chip that speaks many wire languages, and stands in the middle of a bus to stop what is not allowed.**
 
+**Why it is different.** Most protocol chips talk on a bus. Bouncer also guards it. We searched 300 public entries of this competition and put the closest one on the same test bench ([how, and where others are ahead](docs/COMPARISON.md)):
+
+| | Bouncer | Closest entry we found |
+|---|---|---|
+| Firewall for a flash chip | **50 MHz** | PinV: 0.083 MHz in the same test, so Bouncer is about 600 times faster |
+| Proof that no forbidden command gets through | **for every waveform**, spikes included | none found |
+| Ethernet firewall | **100 Mbit/s**, both directions | none found |
+| Languages | 156 setups, **all of them also from the middle of the bus** | Loom has more protocols. duet-asic can also stand in the middle, with 20 of its 22 |
+| On a real FPGA board | not yet | tt-polyglot: 20 of 20 jobs |
+
 Made for the Jane Street x Tiny Tapeout Protocol Emulator competition. 8x4 tiles, IHP 130 nm.
 
 ![Block diagram](docs/bouncer.svg)
 
-## Why it is different
+## What it can do
 
 1. **One program, four roles.** A language is written once. The same program sends, answers, listens, or sits in the middle of the wire. Every instruction names who acts ("A pulls the clock low"), so each chip knows whether to do it, wait for it, or pass it on.
 2. **It can say no.** In the middle, every byte is checked against rules. A forbidden I2C byte never reaches the target complete, and the transfer still ends properly on both sides. On SPI and its relatives the hardware also stops a controller that breaks off frames to get past the rules.
@@ -41,6 +51,7 @@ Made for the Jane Street x Tiny Tapeout Protocol Emulator competition. 8x4 tiles
 | [docs/PROGRAMMING.md](docs/PROGRAMMING.md) | write your own language |
 | [docs/TRIAL.md](docs/TRIAL.md) | the blind trial: can a stranger teach the chip a language? |
 | [docs/VERIFICATION.md](docs/VERIFICATION.md) | how it was tested, bugs found, known limits |
+| [docs/COMPARISON.md](docs/COMPARISON.md) | the other entries: a duel, and where they are ahead |
 | [docs/SPEC.md](docs/SPEC.md) | exact behaviour, bit by bit |
 | [test/README.md](test/README.md) | run the tests yourself |
 
