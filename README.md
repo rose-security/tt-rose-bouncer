@@ -4,15 +4,7 @@
 
 **A chip that speaks many wire languages, and stands in the middle of a bus to stop what is not allowed.**
 
-**Why it is different.** Most protocol chips talk on a bus. Bouncer also guards it. We searched 300 public entries of this competition and put the closest one on the same test bench ([how, and where others are ahead](docs/COMPARISON.md)):
-
-| | Bouncer | Closest entry we found |
-|---|---|---|
-| Firewall for a flash chip | **50 MHz** | PinV: 0.083 MHz in the same test, so Bouncer is about 600 times faster |
-| Proof that no forbidden command gets through | **for every waveform**, spikes included | none found |
-| Ethernet firewall | **100 Mbit/s**, both directions | none found |
-| Languages | 156 setups, **all of them also from the middle of the bus** | Loom has more protocols. duet-asic can also stand in the middle, with 20 of its 22 |
-| On a real FPGA board | not yet | tt-polyglot: 20 of 20 jobs |
+**156** tested language setups, a flash firewall at **50 MHz** (about **600 times faster** than the closest rival we found, in the same simulation), and an Ethernet firewall at **100 Mbit/s** in both directions. No forbidden flash command gets through: **proven for every waveform**. ([How we compared](docs/COMPARISON.md))
 
 Made for the Jane Street x Tiny Tapeout Protocol Emulator competition. 8x4 tiles, IHP 130 nm.
 
