@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bouncer assembler. Written from docs/SPEC.md section 5.
+"""Rose Bouncer assembler. Written from docs/SPEC.md section 5.
 
 One program text describes a protocol once. It is plain text, one instruction per line:
 

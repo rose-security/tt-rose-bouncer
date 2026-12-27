@@ -1,6 +1,6 @@
-# Bouncer: chip specification
+# Rose Bouncer: chip specification
 
-Bouncer is a protocol chip. One program describes a protocol once. The same program can then play either side,
+Rose Bouncer is a protocol chip. One program describes a protocol once. The same program can then play either side,
 listen, or **sit in the middle and block what the rules forbid**. A separate fast gate does the same for SPI flash
 commands without waiting for the chip clock.
 

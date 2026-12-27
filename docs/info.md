@@ -1,6 +1,6 @@
 ## How it works
 
-**Bouncer is a chip that speaks many wire languages, and can stand in the middle of a bus and stop messages that are not allowed.**
+**Rose Bouncer is a chip that speaks many wire languages, and can stand in the middle of a bus and stop messages that are not allowed.**
 
 It has four small processors (cores). Each core runs one program of up to 256 instructions from its own SRAM. A program describes a language *once*, and the same program then plays every part:
 

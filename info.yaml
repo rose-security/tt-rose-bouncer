@@ -1,6 +1,6 @@
 # Tiny Tapeout project information
 project:
-  title:        "Bouncer"
+  title:        "Rose Bouncer"
   author:       "Rose Security"
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
   description:  "One program plays every role on a bus, and a gate blocks forbidden flash commands at the bus clock"

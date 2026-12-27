@@ -1,4 +1,4 @@
-// Bouncer reference model: cycle-exact, written from docs/SPEC.md only (sections 1 to 7).
+// Rose Bouncer reference model: cycle-exact, written from docs/SPEC.md only (sections 1 to 7).
 //
 // Left out: host SPI port (section 8) and the gate's filter (section 9). The gate mode register only decides whether
 // cores may write uo[7:4]; the gate log is always empty.

@@ -1,5 +1,5 @@
 /*
- * Two flash firewalls on one test bench: Bouncer, and PinV by Edoouuard (-DPINV). Same controller, same flash, same rules.
+ * Two flash firewalls on one test bench: Rose Bouncer, and PinV by Edoouuard (-DPINV). Same controller, same flash, same rules.
  * Allowed: 03 0B 05 9F 90, the list in PinV's own program. SPI mode 0. Started by test/t_duel.sh, results in docs/COMPARISON.md.
  * +h=ns half a clock, +n=reads: legal reads and forbidden commands in turn. +hostile=frames: the attacks of tb_gate.v.
  * SPDX-License-Identifier: Apache-2.0

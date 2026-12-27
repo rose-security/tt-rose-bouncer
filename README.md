@@ -1,6 +1,6 @@
 ![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg)
 
-# Bouncer
+# Rose Bouncer
 
 **A chip that speaks many wire languages, and stands in the middle of a bus to stop what is not allowed.**
 

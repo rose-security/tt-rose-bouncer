@@ -8,7 +8,7 @@ A protocol emulator has to speak languages that nobody has thought of yet. So th
 
 Our answer: **a protocol is a list of steps, and every step has an owner.** "The controller pulls the clock low." "The target answers with a bit." The list is the same for everybody on the bus. Only the owner differs.
 
-So Bouncer's instructions name the owner, not the action of this chip:
+So Rose Bouncer's instructions name the owner, not the action of this chip:
 
 ```
 edge A scl 0 @half      A pulls the clock low, half a bit after the last event
@@ -32,7 +32,7 @@ What this costs: every instruction needs a defined meaning in four roles. The ta
 
 ## 3. Stopping a message in time
 
-A firewall that reports a bad message after it has arrived is only a log. The three places where Bouncer stops something are all built around one question: **what is the last moment at which the receiver does not have it yet?**
+A firewall that reports a bad message after it has arrived is only a log. The three places where Rose Bouncer stops something are all built around one question: **what is the last moment at which the receiver does not have it yet?**
 
 - **I2C, and other languages with a clock that can be held:** the rules are asked after the 8th bit is known on one side, while the other side has seen only 7. If the byte is forbidden, the 8th bit goes out inverted, followed by a proper STOP.
 - **SPI flash:** there is no time. The 8th bit and the 8th clock edge come together, and the flash acts on that edge. So the gate decides on the controller's own clock, and holds the 8th clock pulse back.
@@ -103,4 +103,4 @@ Everything was written by an AI (Claude) under the direction of one person, who 
 
 ## 8. With more time
 
-A second person's test bench on an FPGA board with real devices; more than four rules per core; quad SPI in the gate; a compiler from sigrok decoders to Bouncer programs.
+A second person's test bench on an FPGA board with real devices; more than four rules per core; quad SPI in the gate; a compiler from sigrok decoders to Rose Bouncer programs.

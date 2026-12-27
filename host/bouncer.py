@@ -1,4 +1,4 @@
-"""Host library for the Bouncer chip. Runs on MicroPython (RP2350 on the Tiny Tapeout demo board) and on normal Python.
+"""Host library for the Rose Bouncer chip. Runs on MicroPython (RP2350 on the Tiny Tapeout demo board) and on normal Python.
 SPDX-License-Identifier: Apache-2.0
 
   on the computer:  python3 tools/basm.py --json programs/uart.bn BAUD=115200 > uart.json
@@ -20,7 +20,7 @@ class Bouncer:
         """transfer(bytes) -> bytes of the same length: one SPI transfer with cs low.
         guard: the chip checks every program before it starts. It cannot be switched off again without a reset."""
         self.transfer = transfer; self.guard = guard; self.running = 0; self.names = {}
-        if self.read(2, 2) != 0x424E4331: raise OSError('no Bouncer chip answers')
+        if self.read(2, 2) != 0x424E4331: raise OSError('no Rose Bouncer chip answers')
 
     # ---- registers: 4 bits space, 12 bits address, words of 32 bits
     def write(self, space, address, *words):
