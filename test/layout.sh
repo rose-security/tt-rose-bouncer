@@ -2,7 +2,8 @@
 # Everything that can only be checked on a finished layout, in one go.   SPDX-License-Identifier: Apache-2.0
 #   PDK_ROOT=... test/layout.sh <LibreLane run folder> [frames of the hostile controller]
 # 1. no setup or hold violation in any corner   2. where two clocks meet   3. the delays that the proof needs
-# 4. the Tiny Tapeout test on the netlist (needs cocotb)   5. the hostile controller with the delay of every wire, three corners
+# 4. power reaches every cell and every SRAM   5. the Tiny Tapeout test on the netlist (needs cocotb)
+# 6. the hostile controller with the delay of every wire, three corners
 R=$(cd "$1" && pwd) || exit 1; F=${2:-300}; cd "$(dirname "$0")/.." || exit 1; D=$(mktemp -d); trap 'rm -rf "$D"' EXIT; bad=0
 say() { if [ "$1" = 0 ]; then echo "ok    $2"; else echo "FAIL  $2"; bad=1; fi; }
 NL=$(ls "$R"/final/nl/*.nl.v) || exit 1; export NL
@@ -14,6 +15,7 @@ P
 say $? "layout without violations"
 python3 -I tools/cdc.py "$NL" > "$D/cdc" 2>&1; say $? "two clocks: $(tail -1 "$D/cdc")"
 python3 tools/gate_sta.py "$R" > "$D/sta" 2>&1; say $? "delays that the proof needs"; cat "$D/sta"
+python3 tools/power_check.py "$R" > "$D/power" 2>&1; say $? "power reaches every cell and SRAM: $(tail -1 "$D/power")"
 if python3 -c 'import cocotb' 2> /dev/null; then
   cp -R test tools src programs "$D"/ && cp "$NL" "$D/test/gate_level_netlist.v"
   (cd "$D/test" && make -B GATES=yes FST= > ../gl 2>&1 && python3 -m cocotb_tools.check_results results.xml > /dev/null); say $? "Tiny Tapeout test on the netlist: $(grep -o 'TESTS=.*SKIP=[0-9]*' "$D/gl")"; grep "Error:\|FAIL  " "$D/gl" | head -5

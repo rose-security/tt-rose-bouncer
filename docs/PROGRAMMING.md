@@ -298,6 +298,8 @@ chip.start(0, 1)
 
 A core that sends reports its own bytes as well. If nobody reads them, switch them off: `chip.write(1, core << 8 | 3, 0)`. `test/t_chain.py` has more: I2C to serial, serial to an LED strip.
 
+Cores that share no wires do not disturb each other. In the same test one chip speaks UART, SPI, I2C and 1-Wire at the same time, and a second chip answers in all four.
+
 ## Mistakes that are easy to make
 
 1. At the start of a program use `edge A clk 0`, not `drv`. A wire without a resistor can rest at any level, and receivers would start on it.

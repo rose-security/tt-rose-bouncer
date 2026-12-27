@@ -17,7 +17,7 @@ This works because every instruction names the *owner* of the action. `edge A sc
 
 **The flash gate.** For fast SPI flash chips there is a second, separate path that does not use the cores. It works on the SPI controller's own clock. The 8th clock pulse of a forbidden command never reaches the flash, and the flash ignores a command of 7 bits. The gate and the flash read their data from the same latch, and a frame with spikes or bad timing is stopped, so a controller cannot trick the two into reading different commands. [This is proven](VERIFICATION.md#4-flash-gate) for every possible waveform. For chosen commands (for example "erase") it also checks the top 4 address bits, so a boot area can be made read-only. After power-up the gate is closed.
 
-**Ethernet.** 100 Mbit/s over RMII (with a normal PHY chip such as the LAN8720) and 10 Mbit/s 10BASE-T (Manchester code made and read by the chip itself). The memories of cores that do not run hold the frames: up to 4 KB.
+**Ethernet.** 100 Mbit/s over RMII (with a normal PHY chip such as the LAN8720) and 10 Mbit/s 10BASE-T (Manchester code made and read by the chip itself). The memories of cores that do not run hold the frames: up to 4 KB. 10BASE-T allows a clock error of 100 ppm. Tiny Tapeout measured 92 ppm on one demo board, and others will differ, so drive the clock pin from an oscillator with 60 MHz for it.
 With two PHYs the chip is an **Ethernet firewall**: frames pass from one side to the other in 100 ns, bit by bit, and up to 16 rules look at the first 59 bytes. A forbidden frame is cut off before it is 64 bytes long, so every network card throws it away.
 
 **The guard.** Once it is armed, a core only starts if its program has the right checksum and a sound shape: no jump out of the program, no unknown instruction, a proper end. And a step that is marked `!` may never start late: if it does, the core lets go of all wires, stops, and tells the host.
@@ -29,6 +29,8 @@ The full list of tested languages is in [LANGUAGES.md](LANGUAGES.md), the exact 
 ## How to test
 
 The host (for example the RP2350 on the demo board) talks to the chip over SPI mode 0 on `ui[0]` cs_n, `ui[1]` sck, `ui[2]` mosi and `uo[0]` miso. sck may be at most 1/8 of the chip clock. A transfer starts with 16 bits: write bit, 3 bits space, 12 bits address. Words of 32 bits follow. When reading, 8 empty bits come first.
+
+The chip has no permanent memory. After a power-up, or after another design was selected on the board, reset it and load the programs again.
 
 **The short way.** `host/bouncer.py` does all of this. It runs on the demo board (MicroPython) and on a PC.
 

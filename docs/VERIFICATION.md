@@ -241,6 +241,7 @@ The numbers are from Tiny Tapeout's own flow on our computer (67 minutes). For v
 | Setup, worst corner | 0.28 ns to spare between registers |
 | Hold, worst corner | 0.08 ns to spare, after 0.25 ns safety for clock uncertainty |
 | Routing errors, LVS errors, antenna errors | 0, 0, 0 |
+| Power | Reaches all 174,814 supply pins of the cells and all 4 SRAMs, and the two supplies touch nowhere (`tools/power_check.py`). The layout tool itself counts 424 "power grid violations": it counts before the step that puts the power stripes over the SRAMs. The same check on that earlier layout finds the SRAMs without power, as it should |
 | Tiny Tapeout precheck | 10 of 10 checks pass, KLayout DRC included |
 | Slow edges | 28 pins are over the tool's limit of 0.75 ns, the worst is the flash clock output with 1.4 ns. The timing numbers above include them |
 | Estimated power | 33 mW at 80 MHz (tool default activity) |

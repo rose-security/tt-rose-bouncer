@@ -12,7 +12,7 @@ Made for the Jane Street x Tiny Tapeout Protocol Emulator competition. 8x4 tiles
 
 ## What it can do
 
-1. **One program, four roles.** A language is written once. The same program sends, answers, listens, or sits in the middle of the wire. Every instruction names who acts ("A pulls the clock low"), so each chip knows whether to do it, wait for it, or pass it on.
+1. **One program, four roles.** A language is written once. The same program sends, answers, listens, or sits in the middle of the wire. Every instruction names who acts ("A pulls the clock low"), so each chip knows whether to do it, wait for it, or pass it on. Four languages can run at the same time, one per core.
 2. **It can say no.** In the middle, every byte is checked against rules. A forbidden I2C byte never reaches the target complete, and the transfer still ends properly on both sides. On SPI and its relatives the hardware also stops a controller that breaks off frames to get past the rules.
 3. **An Ethernet firewall at full speed.** 100 Mbit/s in both directions, 100 ns delay. A forbidden frame is cut off before it is 64 bytes long, so every network card throws it away. The chip also sends and receives frames itself, at 100 Mbit/s (RMII) and at 10 Mbit/s (10BASE-T, no PHY chip).
 4. **A gate for fast flash chips, with a proof.** It works on the SPI controller's own clock, up to 50 MHz in simulation and in the layout's timing analysis. A forbidden command, for example "erase all", loses its 8th clock pulse, so the flash ignores it. This is proven for every waveform on the three wires, spikes included. The layout is then measured against the delays that the proof assumes.
