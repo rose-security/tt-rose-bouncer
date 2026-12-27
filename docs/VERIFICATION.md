@@ -232,7 +232,7 @@ The gate adds 3.4 ns to the flash clock and 1.5 ns to the data coming back in th
 
 LibreLane 3.1.0, SG13CMOS5L, 8x4 tiles, made for 80 MHz. Three corners: slow (1.08 V, 125 C), typical, fast (1.32 V, -40 C).
 
-The numbers are from Tiny Tapeout's own flow on our computer (67 minutes). For version 1, GitHub's official build gave the same clock limits to four decimals. The official build of this version runs in the [gds workflow](../../../actions/workflows/gds.yaml).
+The numbers are from Tiny Tapeout's own flow on our computer (67 minutes). [GitHub's official build](../../../actions/runs/52084445900) passed all its jobs and gave the same layout numbers: the same count of every cell type and the same clock limits to four decimals (81.86 MHz in the slow corner). Its precheck passed, and so did 7 of 7 tests on its netlist.
 
 | | |
 |---|---|
