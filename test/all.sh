@@ -3,7 +3,7 @@
 # PART=2/3 test/all.sh: only the second third, for several small machines. Where $CI is set, every result is printed at once.
 cd "$(dirname "$0")/.." || exit 1
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT; n=0
-t() { local i=$1; shift; n=$((n + 1)); [ -z "$PART" ] || [ $((n % ${PART#*/})) = $((${PART%/*} % ${PART#*/})) ] || return 0; local f; f=$D/$(printf %02d $n); { { if "$@" > "$f.log" 2>&1; then echo "ok    $i: $(grep -v '^$' "$f.log" | tail -1 | cut -c1-100)"; else echo "FAIL  $i"; tail -15 "$f.log"; touch "$D/bad"; fi; } > "$f.out"; [ -z "$CI" ] || cat "$f.out"; } & }
+t() { local i=$1; shift; n=$((n + 1)); [ -z "$PART" ] || [ $((n % ${PART#*/})) = $((${PART%/*} % ${PART#*/})) ] || return 0; local f; f=$D/$(printf %02d $n); { { if "$@" > "$f.log" 2>&1; then echo "ok    $i: $(grep -v '^$' "$f.log" | tail -1 | cut -c1-100)"; else echo "FAIL  $i"; grep -A3 -E 'FAIL|Error' "$f.log" | head -40; echo "      the end of it:"; tail -5 "$f.log"; touch "$D/bad"; fi; } > "$f.out"; [ -z "$CI" ] || cat "$f.out"; } & }
 { make -C model && make -C sim cosim board eth; } > "$D/build" 2>&1 || { tail -20 "$D/build"; echo "the model or the simulators do not build"; exit 1; }
 s=${1:-1}
 t "model by itself" ./model/build/selftest

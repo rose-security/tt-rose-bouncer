@@ -245,17 +245,19 @@ class Board:
         return out
 
     def vcd(s, path, nets):
+        """Steps of 1 ns, or of 10 ns for more than 2 ms: sigrok looks at every step. A clock of the chip is 12.5 ns or longer, so nothing the chip does gets lost."""
+        tr = s.trace(); u = 10 if tr and _l.bs_time(s.h) - tr[0][0] > 2e9 else 1
         with open(path, 'w') as f:
-            f.write('$timescale 1 ns $end\n$scope module bus $end\n')
+            f.write(f'$timescale {u} ns $end\n$scope module bus $end\n')
             for i, n in enumerate(nets): f.write(f'$var wire 1 {chr(33 + i)} {n} $end\n')
             f.write('$upscope $end\n$enddefinitions $end\n'); last = {}; t0 = None
-            for t, v in s.trace():
+            for t, v in tr:
                 ch = [(i, v >> s.net(n) & 1) for i, n in enumerate(nets)]
                 ch = [(i, x) for i, x in ch if last.get(i) != x]
                 if not ch: continue
                 t0 = t if t0 is None else t0
-                f.write(f'#{round((t - t0) / 1000)}\n' + ''.join(f'{x}{chr(33 + i)}\n' for i, x in ch)); last.update(ch)
-            f.write(f'#{round((_l.bs_time(s.h) - t0) / 1000) + 1}\n')
+                f.write(f'#{round((t - t0) / 1000 / u)}\n' + ''.join(f'{x}{chr(33 + i)}\n' for i, x in ch)); last.update(ch)
+            f.write(f'#{round((_l.bs_time(s.h) - t0) / 1000 / u) + 1}\n')
 
     def sigrok(s, decoder, nets, ann=None, keep=None):
         """what sigrok (someone else's decoder) reads on the wires"""
