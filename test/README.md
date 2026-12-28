@@ -15,7 +15,6 @@
 | `python3 test/t_late.py` | steps marked `!` never start late | |
 | `python3 test/t_break.py 400 1` | a hostile controller breaks frames on languages with a select wire (400 frames per setup, seed 1); nothing forbidden may reach the target | |
 | `test/t_gate_time.sh` | flash gate with real delays against a hostile controller. `NL=netlist SDF=delays PDK_ROOT=...`: the same on the finished layout with the delay of every wire (`tools/plainnames.py` makes both files readable for Icarus) | Icarus |
-| `test/t_duel.sh folder` | Rose Bouncer and PinV, another entry, as flash firewalls on the same test bench ([results](../docs/COMPARISON.md)). The folder is a copy of PinV | |
 | `python3 test/t_xcvr.py 70` | CAN, CAN FD, LIN, K-line and J1708 behind transceivers that answer 70 ns late in each direction | |
 | `python3 test/t_chain.py`, `t_first.py`, `t_manual.py` | cores that feed each other, four languages at once, the first steps from `docs/info.md`, the examples from the manual | |
 | `python3 test/noise.py 3 1` | spikes on the wires, then a clean transfer: which languages are right again, and when (3 runs per setup, from seed 1) | |
