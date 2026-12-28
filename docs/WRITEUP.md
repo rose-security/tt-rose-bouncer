@@ -16,8 +16,6 @@ This is the whole project in one scene. **Making a chip has become fast. Knowing
 
 All of the Verilog, the tests, the proofs, the tools and these texts were written by an AI (Claude). Nobody typed a line of code. The layout was made by the open-source tools of the contest.
 
-By the morning of 25 December, version 1 was there: 53 language setups, a flash gate and a clean layout. That evening, version 2 had 156 setups, an Ethernet firewall and a proof.
-
 | Step | Time |
 |---|---|
 | Read the rules and look at other entries | 33 min |
