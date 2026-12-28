@@ -33,14 +33,7 @@ All of the Verilog, the tests, the proofs, the tools and these texts were writte
 
 The times come from the log of the session, and include waiting for the layout tool. Look at the third line: writing the first chip took 26 minutes, about 2 % of the work. Jane Street saw the same with [their chip puzzle](https://blog.janestreet.com/asic-puzzle-results/), which a new model could solve in half an hour. When the writing is that cheap, the work moves to two other places.
 
-**Asking.** The person wrote no code, but four requests changed the chip.
-
-| Request | What came out of it |
-|---|---|
-| Support a wide range of protocols | the plan changed from a small, safe chip to one that is built around languages |
-| Complete the planned features, including high-speed networking | the Ethernet firewall at 100 Mbit/s |
-| Review the design for possible improvements | the proof, the seven holes in section 7, and version 2 |
-| Compare performance with other designs | [a duel](COMPARISON.md) with the closest rival on one test bench, and a list of what others do better |
+**Choosing.** The person wrote no code, but chose the goals: many languages, a fast network, a second look at finished work, and a fair comparison with a rival. From these came the 156 language setups, the Ethernet firewall, the proof, and [a duel](COMPARISON.md) on one test bench.
 
 **Checking.** The chip is 2,055 lines of Verilog. The model, the simulators, the tests and the proofs that only check it are about 7,300 lines.
 
