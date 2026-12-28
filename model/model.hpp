@@ -558,6 +558,7 @@ private:
         if (restart) {  // as a timeout: one cycle after the hit
             release_all(h, n);
             n.ph = 0;
+            if (s.bubble == 0 && bits(prog[s.pc], 31, 28) == 5) n.osel = s.osel;  // 10(11)
             n.tmof = true;
             n.pc = 0;
             n.bubble = 1;
@@ -674,6 +675,7 @@ private:
             if (!bit(w, 21) || r.done || s.T < s.TMO) return;
             release_all(h, n);
             n.ph = 0;
+            n.osel = s.osel;     // only EDGE and CHOICE have a timeout, and only CHOICE sets osel: 10(11)
             n.tmof = true;
             r.event = true;
             r.timeout = true;

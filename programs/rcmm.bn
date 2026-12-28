@@ -1,0 +1,85 @@
+; RC-MM infrared (keyboards, mice, set-top boxes, 36 kHz carrier), frames of 12, 24 or 32 bits. Baseband: the output of the infrared receiver, 0 = carrier. It rests high.
+; Header: 416.7 us low, 277.8 us high. Then pulses of 166.7 us low. The pause after a pulse carries two bits: 277.8 us = 00, 444.4 = 01, 611.1 = 10, 777.8 = 11.
+; Highest bits first. One more pulse ends the last pause. Then at least 1 ms of silence, 3.36 ms if other remote controls are near.
+; 12 bits: 2 mode, 2 address, 8 data. 24 bits: 4 zeros and more. There is no checksum.
+; Receivers measure from the start of a pulse to the start of the next one: infrared receivers make pulses longer or shorter, but both starts move by the same time.
+; Sources: https://www.sbprojects.net/knowledge/ir/rcmm.php, Linux drivers/media/rc/ir-rcmm-decoder.c
+; A's queue: one item (0 to 3) per two bits, then (1, 0). The length of the pause depends on two bits, and the chip sees only one at a time. Reports: 4 bits each. B's queue: nothing.
+.name RC-MM infrared
+.param GAP = 3360               ; us, 1000 or more
+.pins d
+.idle1 d
+.pre CLK/3000000-1              ; one third of a microsecond
+.line table=0x1010 toggle       ; "no change" is a 0 (see v2)
+.time p = 500                   ; a pulse
+.time x = 1333
+.time b1 = 1583                 ; borders between the four lengths
+.time b2 = 2083
+.timeout 3150                   ; longer than the longest pulse and pause, shorter than the silence
+.tag nibble 0
+.tag end 1
+        jnot tmo start
+        push imm=0 tag=end
+start:  sys frame line
+        edge A d 1
+        jnot roleA hunt
+        load A fifo wait
+        set k1 GAP*3
+        tick @x
+        edge A d 0
+        set k1 1250
+        edge A d 1 @x           ; header
+        set k1 833
+        edge A d 0 @x
+        jmp go
+hunt:   set k1 900
+h:      edge A d 1
+        edge A d 0
+        edge A d 1
+        jnot long@x h           ; only the header is longer than 300 us
+        edge A d 0 tmo
+go:     sys clr0
+        set l0 2
+sym:    jnot roleA rx           ; a pulse has started
+        jif sel0 fin
+        sys leno                ; which length?
+        jlast l1 s1
+        loop l1 y
+y:      jlast l1 s2
+        loop l1 z
+z:      jlast l1 s3
+        set k1 1333
+        jmp rx
+s1:     set k1 1833
+        jmp rx
+s2:     set k1 2333
+        jmp rx
+s3:     set k1 2833
+rx:     edge A d 1 keep @p
+        edge A d 0 tmo @x
+        jnot long@b1 v0
+        jnot long@b2 v1
+        set k1 2583
+        jnot long@x v2
+        edge A d 1 keep @p      ; 11: the wire is high now, looking at it gives a 1
+        get A:d
+        get A:d
+        jmp nx
+v0:     get A:d                 ; 00: the wire is low now
+        get A:d
+        jmp nx
+v1:     get A:d
+        edge A d 1 keep @p
+        get A:d
+        jmp nx
+v2:     edge A d 1 keep @p
+        get A:d
+        get A:d line=0          ; 10: and "no change since the last look" gives a 0
+        get A:d line=0 last
+nx:     load A fifo wait        ; not earlier: `get` moves the sender's byte
+        loop l0 sym
+        push r0 tag=nibble
+        jmp go
+fin:    edge A d 1 @p
+        push imm=0 tag=end
+        jmp start

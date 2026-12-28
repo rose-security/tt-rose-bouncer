@@ -1,0 +1,188 @@
+; UNI/O: memories of the 11XX family on one wire, 10 to 100 kbit/s. A is the controller, B the memory.
+; Manchester code, highest bit first: a 1 is low then high, a 0 is high then low. The wire is driven both ways (no open drain) and rests high.
+; A command: at least 5 us low, the header 0x55, device address (0xA0), command, more bytes. After every byte come two bits: the controller's MAK
+; (1 = go on, 0 = that was the last byte) and the memory's SAK (1 = understood; no edge at all = no answer). After the header nobody sends a SAK.
+; The controller sets the speed; everybody else measures it in the header and follows the edges of the controller.
+; Pause before the next command: 10 us to the same device. 600 us (standby pulse) at the start, after an error and before another device.
+; After a write the memory works for up to 5 ms (10 ms to fill all of it) and answers only "read the status". The host of A has to wait or to ask.
+; Taking over the wire: where one side ends low and the other one starts low, the new side pulls before the old one lets go, so there is no spike.
+; One case is left: a memory that is not this chip lets go at its own time, and a chip in the middle needs up to 0.3 us to turn round.
+; Then only the resistor and the capacity of the wire hold the level. The input filter of the parts takes away 50 ns.
+; With a middle, a byte from the memory that ends with a 0 before NoMAK stays low up to 0.5 us longer on the memory's side than on the controller's.
+; Source: Microchip data sheet DS22067J (11AAXXX, 11LCXXX), tables 1-2 and 4-1, chapters 3 and 4: https://www.microchip.com/en-us/product/11AA161
+; A's queue: the bytes of one command, the last one with kind 1. The device address has kind 1 if the last command went to another device. For every byte to be read one item, the last one again with kind 1.
+;   read [0xA0, 3, hi, lo, 0, (1, 0)]   write [0xA0, 0x6C, hi, lo, d1, (1, d2)]   write enable [0xA0, (1, 0x96)]   status [0xA0, 5, (1, 0)]
+; The wire has no pauses, so the host must be faster than the wire. If the memory does not answer, A throws the rest of the command away.
+; B's queue: the bytes to be read, ready before the controller asks (else 0xFF). A rule on "device" is the address filter.
+.name UNI/O
+.param BAUD = 100000
+.pins d
+.idle1 d
+.line table=0x2121
+.time bt = CLK / BAUD           ; one bit. The others measure it
+.time stby = CLK / 1000000 * 610
+.time low = CLK / 1000000 * 10  ; header: low time, and the pause between two commands
+.timeout CLK / 5000             ; 200 us: two of the longest bits
+.need BAUD >= 10000
+.need BAUD <= 100000
+.tag device 0
+.tag command 1
+.tag address 2                  ; high byte, low byte
+.tag data 3                     ; from the controller
+.tag rdata 4                    ; from the memory
+.tag end 5                      ; 0 = the command is complete, 1 = no answer from the memory
+        sys frame
+        jnot roleA start
+        edge A d 0 @low         ; a memory that has just got its power wants to see a rising edge
+        edge A d 1 @low
+        tick @stby
+start:  sys frame line clr0 clr1
+        load A fifo wait
+        jnot roleA h1
+        jnot sel0 h1
+        tick @stby              ; another device: standby pulse. The wire has been high since the last command
+h1:     edge A d 0 @low
+        edge A d 1 @low tmo     ; ---- the header 01010101
+        edge A d 0 @bt/2 tmo    ; the middle of the first bit
+        edge A d 1 @bt tmo      ; the middle of the second one
+        jif roleA h0
+        sys learn               ; the first .time constant is now the bit time of the controller
+h0:     set l0 3
+h:      edge A d 0 @bt tmo
+        edge A d 1 @bt tmo
+        loop l0 h
+        edge A d 0 @bt/2 tmo    ; MAK
+        edge A d 1 @bt/2 tmo
+        tick @bt/2              ; no SAK here: the wire stays high
+        tick @bt/2
+        set l1 6
+; ---- a byte from the controller. l1 says which one: 6 device, 5 command, 4 and 3 address, 2 data. 1 = the next byte comes from the memory
+abyte:  set l0 8
+        tick @bt/2              ; here a bit begins. The wire is high
+        sys release             ; first everybody lets go of it, the middle too, a little later the new side takes it
+        jmp a0
+a:      tick @bt/2
+a0:     bit A:d line=0 @8
+        get A:d line=0 last @bt/4
+        jr r0 1 1 a1
+        edge A d 0 @bt/2 tmo
+        jmp a2
+a1:     edge A d 1 @bt/2 tmo
+a2:     loop l0 a
+        loop l1 c1
+c1:     jlast l1 pdata
+        loop l1 c2
+c2:     jlast l1 plo
+        loop l1 c3
+c3:     jlast l1 phi
+        loop l1 c4
+c4:     jlast l1 pcmd
+        push r0 tag=device
+        set l1 5
+        jmp go                  ; a command must follow
+pcmd:   push r0 tag=command
+        set l1 4
+        jr r0 0xFF 0x03 ack     ; read
+        set l1 1
+        jr r0 0xFF 0x06 ack     ; read on
+        jr r0 0xFF 0x05 ack     ; read the status
+        sys clr1                ; r1 collects the SAK bits: at the end of the address 3 of them mean read, 2 write
+        set l1 4
+        jr r0 0xFF 0x6C ack     ; write
+        set l1 2                ; write the status, or a command without data
+        jmp ack
+phi:    push r0 tag=address
+        set l1 3
+        jmp ack
+plo:    push r0 tag=address
+        set l1 2
+        jrn r1 4 4 ack
+        set l1 1
+        jmp ack
+pdata:  push r0 tag=data
+        set l1 2
+; ---- MAK from the controller
+ack:    jif sel0 no
+go:     load A imm=0xFF
+        jmp k1
+no:     load A imm=0x00 sel=1
+k1:     tick @bt/2
+        bit A:d line=0 @8
+k2:     get A:d line=0 last @bt/4
+        jr r0 1 1 k3
+; ---- SAK from the memory. After NoMAK the wire is low, and a SAK starts low
+        edge A d 0 @bt/2 tmo
+        load B imm=0xFF
+        tick @bt/2
+        drv B d 0 solo @8       ; the memory pulls, the controller still pulls too
+        jif roleA k5
+        jif roleB k5
+        tick keep @24           ; the middle lets go of both sides and looks who pulls
+        sys release
+        set l0 4
+k4:     loop l0 k4
+        jif y.d k5
+        drv B d z               ; the memory does: turn round
+k5:     drv A d z solo @60      ; the controller lets go
+        bit B:d line=0 @70
+        jmp k6
+k3:     edge A d 1 @bt/2 tmo    ; after MAK the wire is high
+        load B imm=0xFF
+        tick @bt/2
+        sys release
+        bit B:d line=0 @8
+k6:     get B:d line=0 @bt/4
+        tick @bt/2
+        bit B:d line=1
+        get B:d line=1 last @bt/4
+        jif lerr nosak
+        jr r0 1 0 end
+        load A fifo wait
+        jlast l1 rd
+        jmp abyte
+; ---- a byte from the memory
+rd:     load B fifo else=0xFF
+        set l0 8
+b:      bit B:d line=0 @bt/2    ; the controller keeps its own time here and does not follow these edges
+        tick @bt
+        bit B:d
+        get B:d @bt/4
+        loop l0 b
+        push r1 tag=rdata
+        sys event               ; a quarter of a bit after the middle of the last bit
+        jif sel0 o1
+        load A imm=0xFF
+        jmp o2
+o1:     load A imm=0x00 sel=1
+o2:     jr r1 1 1 hi            ; the wire is high now: nothing to hold
+        jif sel0 o4             ; (only the controller knows this: it wants the wire high)
+        drv A d 0 solo          ; the controller pulls before the memory lets go
+o4:     tick @bt/4              ; here the bit of the memory ends
+        jif roleA lo
+        jif roleB lo
+        sys release             ; the middle lets go of both sides and looks who pulls
+        set l0 2
+o3:     loop l0 o3
+        jif x.d lo
+        drv A d z               ; the controller does: turn round
+lo:     drv B d z solo @22      ; the memory lets go when the middle has turned round
+        bit A:d line=0 @44
+        jmp k2
+hi:     tick @bt/4
+        sys release
+        bit A:d line=0 @20      ; the memory's clock may be a few steps behind after its byte
+        jmp k2
+end:    push imm=0 tag=end
+        tick @bt/2
+        sys release
+        edge A d 1 @8
+        jmp start
+nosak:  push imm=1 tag=end
+        sys release
+        edge A d 1 @bt/2
+        jnot roleA start
+drop:   jif sel0 dn             ; throw away the rest of this command
+        load A fifo wait
+        jmp drop
+dn:     tick @stby
+        jmp start

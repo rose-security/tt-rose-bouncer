@@ -1,0 +1,190 @@
+; AC-link: sound chips (AC'97 codecs) in computers. The codec (B) makes the clock, the controller (A) sends SYNC and data on sdo, the codec sends data on sdi, both at the same time.
+; A frame has 256 bits: slot 0 (tag, 16 bits), then 12 slots of 20 bits, highest bit first. SYNC rises one clock before slot 0 and is high for 16 clocks.
+; Everything changes at the rising clock edge and is read at the falling edge. The real clock is 12.288 MHz (48000 frames per second): too fast for this chip (5 of its own clocks per bit). It needs about 30.
+; Tag: bit 15 = frame valid (from the codec: ready), bits 14 to 3 = slot 1 to 12 has data, bits 1 and 0 = which codec.
+; Slot 1: from A read (1) or write (0), register (7 bits); from B the register that was read. Slot 2: 16 bits of register data. Slots 3 and 4: sound, left and right.
+; The program handles slots 1 to 4 and fills the others with zeros. It never stops: without data from the host A sends empty frames, and B only says "ready". Nobody reports those.
+; A's and B's queue, 14 bytes for each frame: tag (2 bytes), then for slots 1 to 4 three bytes each: bits 19 to 12, 11 to 4, and 3 to 0 (shifted up by 4). The last piece is reported as 0 to 15.
+; The host has to be quick: the clock does not wait. 14 bytes go out and up to 28 reports come in within 96 bits.
+; Sources: data sheet LM4550, https://courses.csail.mit.edu/6.111/f2008/handouts/labs/LM4550.pdf, and the decoder ac97 of sigrok
+.name AC-link
+.param SLOW = 10                ; so many times slower than the real clock
+.param HALF = round(CLK * SLOW / 24576000)
+.pins clk sync sdo sdi
+.time out = 65535               ; two marks, 0 = yes, 65535 = no ("the last wait was 0 or longer" is always true): A's frame has data
+.time in = 65535                ; B's frame has data
+.tag otag 0
+.tag itag 1
+.tag oreg 2                     ; slot 1
+.tag ireg 3
+.tag odata 4                    ; slot 2
+.tag idata 5
+.tag osound 6                   ; slots 3 and 4
+.tag isound 7
+        edge A sync 0
+        edge B clk 0 @HALF
+        jnot roleA find
+first:  edge B clk 1 @HALF      ; A sends no SYNC before its host has data for the first frame
+        edge B clk 0 @HALF
+        jnot txne first
+find:   edge B clk 1 @HALF      ; the last bit of a frame: SYNC goes up. Whoever is lost finds the frame here
+        drv A sync 1
+        drv A sdo 0
+        drv B sdi 0
+        edge B clk 0 @HALF
+        jnot x.sync find
+        sys frame
+        set k0 65535
+        set k1 65535
+        load A fifo else=0
+        load B fifo else=0x80
+        set l0 8
+t:      edge B clk 1 @HALF
+        bit A:sdo B:sdi
+        edge B clk 0 @HALF
+        get A:sdo B:sdi
+        loop l0 t
+        jr r0 0x80 0 t1
+        set k0 0
+t1:     jr r1 0x78 0 t2
+        set k1 0
+t2:     jnot long@out p1
+        push r0 tag=otag
+p1:     jnot long@in q1
+        push r1 tag=itag
+q1:     load A fifo else=0
+        load B fifo else=0
+        set l0 7
+u:      edge B clk 1 @HALF
+        bit A:sdo B:sdi
+        edge B clk 0 @HALF
+        get A:sdo B:sdi
+        loop l0 u
+        edge B clk 1 @HALF
+        drv A sync 0
+        bit A:sdo B:sdi
+        edge B clk 0 @HALF
+        get A:sdo B:sdi
+        jnot long@out p2
+        push r0 tag=otag
+p2:     jnot long@in q2
+        push r1 tag=itag
+q2:     load A fifo else=0
+        load B fifo else=0
+        set l0 8
+ra:     edge B clk 1 @HALF
+        bit A:sdo B:sdi
+        edge B clk 0 @HALF
+        get A:sdo B:sdi
+        loop l0 ra
+        jnot long@out p3
+        push r0 tag=oreg
+p3:     jnot long@in q3
+        push r1 tag=ireg
+q3:     load A fifo else=0
+        load B fifo else=0
+        set l0 8
+rb:     edge B clk 1 @HALF
+        bit A:sdo B:sdi
+        edge B clk 0 @HALF
+        get A:sdo B:sdi
+        loop l0 rb
+        jnot long@out p4
+        push r0 tag=oreg
+p4:     jnot long@in q4
+        push r1 tag=ireg
+q4:     load A fifo else=0
+        load B fifo else=0
+        sys clr0 clr1
+        set l0 4
+rc:     edge B clk 1 @HALF
+        bit A:sdo B:sdi
+        edge B clk 0 @HALF
+        get A:sdo B:sdi
+        loop l0 rc
+        jnot long@out p5
+        push r0 tag=oreg
+p5:     jnot long@in q5
+        push r1 tag=ireg
+q5:     load A fifo else=0
+        load B fifo else=0
+        set l0 8
+da:     edge B clk 1 @HALF
+        bit A:sdo B:sdi
+        edge B clk 0 @HALF
+        get A:sdo B:sdi
+        loop l0 da
+        jnot long@out p6
+        push r0 tag=odata
+p6:     jnot long@in q6
+        push r1 tag=idata
+q6:     load A fifo else=0
+        load B fifo else=0
+        set l0 8
+db:     edge B clk 1 @HALF
+        bit A:sdo B:sdi
+        edge B clk 0 @HALF
+        get A:sdo B:sdi
+        loop l0 db
+        jnot long@out p7
+        push r0 tag=odata
+p7:     jnot long@in q7
+        push r1 tag=idata
+q7:     load A fifo else=0
+        load B fifo else=0
+        sys clr0 clr1
+        set l0 4
+dc:     edge B clk 1 @HALF
+        bit A:sdo B:sdi
+        edge B clk 0 @HALF
+        get A:sdo B:sdi
+        loop l0 dc
+        jnot long@out p8
+        push r0 tag=odata
+p8:     jnot long@in q8
+        push r1 tag=idata
+q8:     set l1 2
+s:      load A fifo else=0
+        load B fifo else=0
+        set l0 8
+sa:     edge B clk 1 @HALF
+        bit A:sdo B:sdi
+        edge B clk 0 @HALF
+        get A:sdo B:sdi
+        loop l0 sa
+        jnot long@out p9
+        push r0 tag=osound
+p9:     jnot long@in q9
+        push r1 tag=isound
+q9:     load A fifo else=0
+        load B fifo else=0
+        set l0 8
+sb:     edge B clk 1 @HALF
+        bit A:sdo B:sdi
+        edge B clk 0 @HALF
+        get A:sdo B:sdi
+        loop l0 sb
+        jnot long@out p10
+        push r0 tag=osound
+p10:    jnot long@in q10
+        push r1 tag=isound
+q10:    load A fifo else=0
+        load B fifo else=0
+        sys clr0 clr1
+        set l0 4
+sc:     edge B clk 1 @HALF
+        bit A:sdo B:sdi
+        edge B clk 0 @HALF
+        get A:sdo B:sdi
+        loop l0 sc
+        jnot long@out p11
+        push r0 tag=osound
+p11:    jnot long@in q11
+        push r1 tag=isound
+q11:    loop l1 s
+        set l1 159              ; slots 5 to 12 without the last bit
+z:      edge B clk 1 @HALF
+        drv A sdo 0
+        drv B sdi 0
+        edge B clk 0 @HALF loop l1 z
+        jmp find

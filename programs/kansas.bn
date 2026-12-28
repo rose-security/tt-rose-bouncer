@@ -1,0 +1,65 @@
+; Kansas City Standard: data as tones on an audio cassette, 300 baud. A records, B plays back. One wire behind a comparator, at rest high.
+; 0 = four cycles of 1200 Hz, 1 = eight cycles of 2400 Hz. A byte: a 0 as start bit, 8 bits, lowest first, then two 1 as stop bits.
+; Between two bytes the tone of the 1 goes on, for any length of time. In front of a block it lasts 5 seconds or more.
+; Here every cycle starts with the low half. The standard does not say which half comes first: if nothing is heard, turn the signal round.
+; Receivers look at the first cycle of a bit only: 312 us after it began the wire is high for a 1. So the tape may run up to 30 % too fast or too slow.
+; Source: https://www.swtpc.com/mholley/ac30/kansascitystandard.html (report of the 1975 symposium)
+; A's queue: bytes (7 bits and a parity bit: the host adds the parity), then (1, 0) = the tone stops. End: no tone for 0.8 ms.
+.name Kansas City Standard
+.param LEADER = 47              ; tone in front of a block: LEADER * CYC cycles of 2400 Hz, 47 * 256 = 5 s
+.param CYC = 256
+.pins d
+.idle1 d
+.time c = CLK/2400              ; a cycle of 2400 Hz, which is half a cycle of 1200 Hz
+.time look = CLK/3200
+.time gap = CLK/1250
+.timeout CLK/1250          ; 0.8 ms without an edge: the tape has stopped
+.tag data 0
+.tag end 1
+        jnot tmo start          ; address 0 is also where a timeout lands
+        push imm=0 tag=end
+start:  sys frame
+        jif roleA w
+        edge A d 0              ; the tone begins
+        jmp mr
+w:      jnot txne w
+        set l1 LEADER
+l1:     set l0 CYC
+l2:     edge A d 0 @c
+        edge A d 1 keep @c/2 loop l0 l2
+        loop l1 l1
+m:      edge A d 0 tmo @c       ; one more cycle of 2400 Hz, or the first one of a start bit
+        jnot roleA mr
+        jif txne next
+        edge A d 1 keep @c/2
+        jmp m
+next:   load A fifo rev
+        jif sel0 stop
+        jmp go
+mr:     get A:d @look
+        jr r0 1 1 m
+go:     set l0 9                ; the start bit and 8 bits
+z:      edge A d 1 tmo @c       ; a 0: this cycle and three more
+        set l1 3
+z1:     edge A d 0 tmo @c
+        edge A d 1 tmo @c loop l1 z1
+        loop l0 b
+        jmp done
+b:      edge A d 0 tmo @c
+        bit A:d @c/2            ; the first cycle of a 1 is half over
+        get A:d @look
+        jr r0 1 0 z
+        set l1 7                ; a 1: seven more cycles
+o:      edge A d 0 tmo @c
+        edge A d 1 tmo keep @c/2 loop l1 o
+        loop l0 b
+done:   push r0 rev tag=data
+        set l1 16               ; two stop bits
+t:      edge A d 0 tmo @c
+        edge A d 1 tmo keep @c/2 loop l1 t
+        jmp m
+stop:   edge A d 1 @c/2
+        push imm=0 tag=end
+        tick @gap
+        tick @gap
+        jmp start

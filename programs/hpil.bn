@@ -1,0 +1,125 @@
+; HP-IL, the interface loop of calculators and small instruments. Every device has a pair of wires in and a pair out. A frame goes round the loop and
+; comes back to its sender, who compares it. A is the controller, B stands for all the devices: wires ap an from A to B, bp bn from B back to A.
+; On the cable a pulse is +1.5 V or -1.5 V behind a transformer; here p and n are the two directions of the pulse, both 0 = rest.
+; The patent does not say which direction is +1.5 V. Here p is the one that comes first in a 1.
+; A 1 is a pulse on p, then one on n, a 0 the other way round. The first bit of a frame (sync) says it twice. Pulses last 1 us, then 2 us rest:
+; the sync bit takes 6 us, every other bit 4 us, a frame 46 us. The rest may be longer, receivers look for the first pulse of every bit.
+; A frame has 11 bits: 3 control bits (the first one is the sync bit) and 8 data bits, highest first. Control bits: 0xx data (01x = end of record, last bit =
+; service request), 100 command, 101 ready, 11x identify.
+; The next frame starts only when the last one is back. The program does that and compares the two. What B sends back is the matter of its host: the
+; same frame when it is ready for the next one, or after "send data" its own data.
+; Sources: https://patents.google.com/patent/US4451898A/en (code, frame, control bits, handshake); the 6, 4 and 46 us are from the
+; manual of the HP 5384A, page 136 (only seen as a quotation); that a pulse is 1 us long follows from them
+; If no frame comes back A waits for ever: a device may hold a frame as long as it likes. The host of A decides when to start the core again.
+; A's queue and B's queue: for every frame two bytes: control bits << 5, data.
+.name HP-IL
+.param US = CLK // 1000000
+.pins ap an bp bn
+.line table=0x1212
+.crc 11 0x001                   ; two equal frames one after the other leave 0
+.time lim = CLK / 5000          ; 200 us: so long no pulse in the middle of a frame, it broke off
+.tag control 0                  ; 0 to 7
+.tag data 1
+.tag rcontrol 2                 ; the frame that comes back
+.tag rdata 3
+.tag changed 4                  ; it is not the one that was sent
+.tag broken 5                   ; no HP-IL code, or a frame that broke off
+        drv A ap 0
+        drv A an 0
+        drv B bp 0
+        drv B bn 0
+start:  sys frame
+        set crc 0
+; ---- a frame from A: the sync bit
+        sys clr0 line
+        load A fifo wait
+        jnot roleA a1
+        tick @US*2
+        jmp a2
+a1:     jif x.ap a2            ; the others wait for the first pulse, on one wire or the other
+        jnot x.an a1
+a2:     sys event
+        bit A:ap line=0 diff
+        bit A:ap line=1 diff @US
+        bit A:ap line=0 diff @US*2
+        get A:ap line=0 @US*5/2
+        bit A:ap line=1 diff @US*3
+        get A:ap line=1 last fold @US*7/2
+        drv A ap 0 @US*4
+        drv A an 0
+        tick @US*4+15
+        set l1 2                ; first 2 bits, then 8
+        set l0 2
+a:      jnot roleA a3
+        tick @US*2-15
+        jmp a4
+a3:     jif x.ap a4
+        jif x.an a4
+        tick keep
+        jnot long@lim a3
+        jmp bad
+a4:     sys event
+        bit A:ap line=0 diff
+        get A:ap line=0 @US/2
+        bit A:ap line=1 diff @US
+        get A:ap line=1 last fold @US*3/2
+        drv A ap 0 @US*2
+        drv A an 0
+        tick @US*2+15
+        loop l0 a
+        jif lerr bad
+        jlast l1 a5
+        load A fifo wait
+        set l0 8
+        loop l1 a
+a5:     push r0h tag=control
+        push r0 tag=data
+; ---- a frame from B: the sync bit
+        sys clr1 line
+        load B fifo wait
+        jnot roleB b1
+        tick @US*2
+        jmp b2
+b1:     jif x.bp b2            ; the others wait for the first pulse, on one wire or the other
+        jnot x.bn b1
+b2:     sys event
+        bit B:bp line=0 diff
+        bit B:bp line=1 diff @US
+        bit B:bp line=0 diff @US*2
+        get B:bp line=0 @US*5/2
+        bit B:bp line=1 diff @US*3
+        get B:bp line=1 last fold @US*7/2
+        drv B bp 0 @US*4
+        drv B bn 0
+        tick @US*4+15
+        set l1 2                ; first 2 bits, then 8
+        set l0 2
+b:      jnot roleB b3
+        tick @US*2-15
+        jmp b4
+b3:     jif x.bp b4
+        jif x.bn b4
+        tick keep
+        jnot long@lim b3
+        jmp bad
+b4:     sys event
+        bit B:bp line=0 diff
+        get B:bp line=0 @US/2
+        bit B:bp line=1 diff @US
+        get B:bp line=1 last fold @US*3/2
+        drv B bp 0 @US*2
+        drv B bn 0
+        tick @US*2+15
+        loop l0 b
+        jif lerr bad
+        jlast l1 b5
+        load B fifo wait
+        set l0 8
+        loop l1 b
+b5:     push r1h tag=rcontrol
+        push r1 tag=rdata
+        jif crcok start
+        push imm=0 tag=changed
+        jmp start
+bad:    push imm=0 tag=broken
+        jmp start

@@ -1,0 +1,136 @@
+; Pulse dialling: the telephone with a rotary dial. A is the telephone, B the exchange. One wire: high = the loop is closed, current flows.
+; Handset down: open. Handset lifted: closed. A digit is a row of short breaks, ten per second: 1 = one break ... 9 = nine, 0 = ten. A break is 61 ms,
+; the time to the next one 39 ms (in some countries 67 and 33). Between two digits the loop is closed for 720 ms or more. Open for longer than a break: hung up.
+; Receivers take 200 ms as the border, for the end of a digit and for hanging up.
+; Source: https://www.etsi.org/deliver/etsi_TS/101100_101199/101187/01.01.01_60/ts_101187v010101p.pdf (chapter 4.2)
+; A's queue: a digit = its number of breaks, so 10 for the digit 0; the first one also lifts the handset. (1, 0) = hang up. Everybody reports the same numbers.
+.name Pulse dialling
+.param MS = 1000                ; length of a millisecond in us (a test can run faster)
+.param PRE = 255
+.param BREAK = 61               ; ms
+.pins loop
+.pre PRE
+.time t200 = CLK/(PRE+1)*MS/1000000*200
+.time brk = CLK/(PRE+1)*MS/1000000*BREAK
+.time mk = CLK/(PRE+1)*MS/1000000*(100-BREAK)
+.tag digit 0
+.tag lifted 1
+.tag hungup 2
+.tag bad 3                      ; more than ten breaks
+start:  sys frame untrack
+        load A fifo wait
+        edge A loop 1
+        push imm=1 tag=lifted
+        jif roleA pause
+idle:   jif roleA more
+        sys untrack
+        edge A loop 0           ; a break: the first one of a digit, or the handset
+        sys track=loop
+s1:     tick @t200
+        jif long@t200 down      ; no edge: still open
+        tick @t200
+        jnot long@t200 s2     ; one more break
+n1:     push imm=1 tag=digit
+        jmp idle
+s2:     tick @t200
+        jif long@t200 down
+        tick @t200
+        jnot long@t200 s3
+n2:     push imm=2 tag=digit
+        jmp idle
+s3:     tick @t200
+        jif long@t200 down
+        tick @t200
+        jnot long@t200 s4
+n3:     push imm=3 tag=digit
+        jmp idle
+s4:     tick @t200
+        jif long@t200 down
+        tick @t200
+        jnot long@t200 s5
+n4:     push imm=4 tag=digit
+        jmp idle
+s5:     tick @t200
+        jif long@t200 down
+        tick @t200
+        jnot long@t200 s6
+n5:     push imm=5 tag=digit
+        jmp idle
+s6:     tick @t200
+        jif long@t200 down
+        tick @t200
+        jnot long@t200 s7
+n6:     push imm=6 tag=digit
+        jmp idle
+s7:     tick @t200
+        jif long@t200 down
+        tick @t200
+        jnot long@t200 s8
+n7:     push imm=7 tag=digit
+        jmp idle
+s8:     tick @t200
+        jif long@t200 down
+        tick @t200
+        jnot long@t200 s9
+n8:     push imm=8 tag=digit
+        jmp idle
+s9:     tick @t200
+        jif long@t200 down
+        tick @t200
+        jnot long@t200 s10
+n9:     push imm=9 tag=digit
+        jmp idle
+s10:    tick @t200
+        jif long@t200 down
+        tick @t200
+        jnot long@t200 s11
+n10:    push imm=10 tag=digit
+        jmp idle
+s11:    tick @t200
+        jif long@t200 down
+        tick @t200
+        jnot long@t200 s11
+n11:    push imm=0 tag=bad
+        jmp idle
+down:   push imm=0 tag=hungup
+        jmp start
+
+; ---- A
+more:   load A fifo wait
+        jif sel0 hang
+        jmp dial
+pause:  set l0 4                ; 800 ms
+z:      tick @t200 loop l0 z
+dial:   sys leno
+p:      edge A loop 0
+        edge A loop 1 @brk
+        tick @mk loop l1 p
+        set l0 4
+i:      tick @t200 loop l0 i
+        sys leno                ; how many were it?
+        jlast l1 n1
+        loop l1 x1
+x1:     jlast l1 n2
+        loop l1 x2
+x2:     jlast l1 n3
+        loop l1 x3
+x3:     jlast l1 n4
+        loop l1 x4
+x4:     jlast l1 n5
+        loop l1 x5
+x5:     jlast l1 n6
+        loop l1 x6
+x6:     jlast l1 n7
+        loop l1 x7
+x7:     jlast l1 n8
+        loop l1 x8
+x8:     jlast l1 n9
+        loop l1 x9
+x9:     jlast l1 n10
+        loop l1 x10
+x10:    jmp n11
+hang:   edge A loop 0
+        push imm=0 tag=hungup
+        set l0 5
+e:      tick @t200 loop l0 e
+        jmp start

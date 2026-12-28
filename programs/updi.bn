@@ -1,0 +1,274 @@
+; UPDI, the one-wire programming and debug port of newer AVR chips (tinyAVR 0/1/2, megaAVR 0, AVR Dx). A is the programmer, B the chip.
+; Characters: start bit, 8 bits (least significant first), even parity, 2 stop bits. Before every instruction A sends 0x55 (SYNCH). This program does it.
+; The chip, listeners and the middle take the bit time from the SYNCH. BAUD must be about right for them (up to 1.5 times too fast, or 4 times too slow): it only sets the limit for a BREAK.
+; When the chip starts to speak it waits first, after the two stop bits: 128 bits after power-up and after a BREAK. A write to its register CTRLA (0xC2, bits 2 to 0) changes that
+; to 64, 32, 16, 8, 4, 2 or 0 bits. The program follows that write. A leaves two bits free after the chip has spoken (one is enough).
+; A BREAK here is 13 bits long (the least is 12). If nobody knows how the chip is set, the maker wants two BREAKs of 24.6 ms: that is not in this program, A's host has to do it in another way.
+; Instructions: LDS 0x00, STS 0x40 (+ address size - 1 << 2, + data size - 1), LD 0x20, ST 0x60 (+ 4: pointer goes up), ST pointer 0x68 + size - 1, LDCS 0x80 + n, STCS 0xC0 + n,
+; REPEAT 0xA0, KEY 0xE0 + s and SIB 0xE4 + s (8 << s bytes). The chip answers each address, pointer and written item with 0x40 (ACK). This program makes the ACK.
+; REPEAT n: the next LD or ST is done n + 1 times. "loop l1" to the next line takes 1 away from L1, modulo 256: so the program turns the number round.
+; Not here: REPEAT with LDS or STS, REPEAT with two bytes (0xA1), reading the pointer (0x28), and "no ACK" (a bit in CTRLA).
+; A's queue: instructions with their bytes, (1, 0) = BREAK before an instruction. B's queue: the data for reads.
+; Sources: https://onlinedocs.microchip.com/oxy/GUID-ACE76F82-8072-410B-AFA7-16B2BF7B4CBA-en-US-8/GUID-16CB7807-73F1-4E26-8684-D26D81F5D2E7.html
+;   https://raw.githubusercontent.com/microchip-pic-avr-tools/pymcuprog/main/pymcuprog/serialupdi/link.py and constants.py
+.name UPDI
+.param BAUD = 115200
+.param ODD = 0                  ; for a test: 1 = wrong parity in instructions, 2 = in data from the chip
+.pins d
+.od d
+.idle1 d
+.crc 1 1
+.time two = CLK * 2 / BAUD      ; two bits
+.time acked = 0                 ; three marks, 0 = yes, 65535 = no ("the last wait was 0 or longer" is always true): the chip says ACK
+.time wide = 0                  ; data in pairs of bytes
+.time guard = 256               ; 256 >> GTVAL. 256 = the chip waits 128 bits before it speaks
+.tag instr 0
+.tag addr 1                     ; address or pointer
+.tag wdata 2                    ; data, key, repeat count
+.tag rdata 3
+.tag ack 4
+.tag error 5                    ; wrong parity or no stop bit
+.tag break 6
+        edge A d 1
+start:  set l1 1                ; once
+again:  sys frame
+        load A fifo wait rev
+        edge A d 0 @two
+        jnot sel0 s0
+        set l0 12
+br:     tick @two/2 loop l0 br
+s0:     edge A d 1 keep @two/2
+        jif sel0 broke
+        jif long@two broke
+        set l0 3
+s:      edge A d 0 @two
+        sys learn
+        edge A d 1 keep @two/2
+        loop l0 s
+        edge A d 0 @two
+        sys learn
+        edge A d 1 @two         ; bit 7 and the parity bit are both 0
+; ---- instruction
+        edge A d 0 @two
+        set l0 8
+        set crc CRCONES if ODD == 1 else 0
+o:      tick @two/2
+        bit A:d
+        get A:d fold @two/4
+        loop l0 o
+        push r0 tag=instr rev
+        set k2 65535
+        jr r0 rev8(1) 0 o1
+        set k2 0
+o1:     tick @two/2
+        bit A:d crc
+        get A:d crc fold @two/4 ; now the lowest bit of the instruction has left the low half of r0
+        tick @two/2
+        drv A d 1
+        tick keep @two/4
+        jnot x.d bad
+        jnot crcok bad
+        set k1 65535
+        sys clr1                ; r1 says what the next byte from A is: as many ones as in the list below
+        jr r0 rev8(0xE0)*2 rev8(0x20)*2 turn
+        jr r0 rev8(0xE0)*2 rev8(0x60)*2 st
+        jr r0 rev8(0xE0)*2 rev8(0xE0)*2 key
+        jr r0 rev8(0xC0)*2 0 dir
+        jr r0 rev8(0xC0)*2 rev8(0x40)*2 dir
+        set k2 65535
+        jr r0 rev8(0xE0)*2 rev8(0xA0)*2 m2
+        set l1 1
+        jr r0 rev8(0xE0)*2 rev8(0x80)*2 turn
+        jr r0 0xFF rev8(0xC2)*2+1 m3    ; + 1: its parity bit
+        jmp w0
+key:    set l1 32
+        jr r0 rev8(2)*2 rev8(2)*2 key1
+        set l1 16
+        jif long@wide key1
+        set l1 8
+key1:   set k2 65535
+        jr r0 rev8(4)*2 0 w0
+        jmp turn
+st:     set k1 0
+        jr r0 rev8(8)*2 0 w0
+        set l1 3                ; ST pointer
+        jr r0 rev8(2)*2 rev8(2)*2 m5
+        set l1 2
+        jif long@wide m5
+        set l1 1
+        jmp m5
+dir:    set l1 3                ; LDS, STS
+        jr r0 rev8(8)*2 rev8(8)*2 dir1
+        set l1 2
+        jr r0 rev8(4)*2 rev8(4)*2 dir1
+        set l1 1
+dir1:   jr r0 rev8(0x40)*2 0 m4
+        set k1 0
+        jmp m4
+; ---- a byte from A. The wire is high now: each of these lines puts a 1 into r1
+m5:     get B:d                 ; pointer
+m4:     get B:d                 ; address
+m3:     get B:d                 ; for CTRLA
+m2:     get B:d                 ; for REPEAT
+m1:     get B:d                 ; second byte of a pair
+w0:     load A fifo wait rev
+        edge A d 0 @two
+        set l0 8
+        set crc 0
+w:      tick @two/2
+        bit A:d
+        get A:d fold @two/4
+        loop l0 w
+        jr r1 8 8 wa
+        push r0 tag=wdata rev
+        jr r1 4 4 ct
+        jr r1 2 2 rp
+        jmp w1
+wa:     push r0 tag=addr rev
+w1:     tick @two/2
+        bit A:d crc
+        get A:d crc fold @two/4
+        tick @two/2
+        drv A d 1
+        tick keep @two/4
+        jnot x.d bad
+        jnot crcok bad
+        jr r1 8 8 ae
+        jr r1 6 2 cnt
+        jnot long@wide w2
+        jr r1 1 0 m1
+w2:     jif long@acked turn
+        loop l1 w0
+        jmp start
+ae:     loop l1 w0              ; the address is complete
+        set l1 1
+        jnot long@acked turn
+        jr r1 16 16 turn
+        set l1 2                ; STS: ACK, data, ACK
+; ---- the chip speaks: guard time, counted from the end of the stop bits
+turn:   jnot roleB t2
+        tick @two
+        tick keep @2            ; the last wait is 2 now, later 32: compare with 256 >> GTVAL
+        jif long@guard t2
+        set l0 1
+        jif long@guard/2 t1
+        set l0 2
+        jif long@guard/4 t1
+        set l0 4
+        jif long@guard/8 t1
+        tick keep @32
+        set l0 8
+        jif long@guard t1
+        set l0 16
+        jif long@guard/2 t1
+        set l0 32
+        jif long@guard/4 t1
+        set l0 64
+t1:     tick @two loop l0 t1    ; two bits each time
+        tick @5                 ; never a moment too early, also when the speed was measured one clock too short
+t2:     jnot long@acked ri
+        load B imm=rev8(0x40)   ; ACK
+        edge B d 0
+        set l0 8
+        set crc 0
+k:      tick @two/2
+        bit B:d
+        get B:d fold @two/4
+        loop l0 k
+        push r1 tag=ack rev
+        tick @two/2
+        bit B:d crc
+        get B:d crc fold @two/4
+        tick @two/2
+        drv B d 1
+        tick @two               ; A leaves two bits free after the chip has spoken
+        jnot crcok bad
+        sys clr1
+        loop l1 w0
+        jmp start
+; ---- data from the chip
+ri:     sys clr0
+rb:     load B fifo wait rev
+        edge B d 0
+        set l0 8
+        set crc CRCONES if ODD == 2 else 0
+r:      tick @two/2
+        bit B:d
+        get B:d fold @two/4
+        loop l0 r
+        push r1 tag=rdata rev
+        tick @two/2
+        bit B:d crc
+        get B:d crc fold @two/4
+        tick @two/2
+        drv B d 1
+        tick keep @two/4
+        jnot x.d bad
+        jnot crcok bad
+        jnot roleB rc
+        tick @two               ; B waits for the end of its stop bits
+rc:     jnot long@wide r2
+        jr r0 1 1 r2
+        get A:d                 ; a mark in r0: the first byte of a pair is over
+        jmp rb
+r2:     loop l1 ri
+        tick @two
+        jmp start
+broke:  push imm=0 tag=break
+        sys event               ; two bits high before the next character
+        set k3 256
+        jmp start
+bad:    push imm=0 tag=error
+        edge ANY d 1
+        jnot roleA start
+        tick @two/2             ; here too
+        jmp start
+; ---- CTRLA: the new guard time
+ct:     set k3 256
+        jr r0 rev8(7) rev8(0) w1
+        set k3 128
+        jr r0 rev8(7) rev8(1) w1
+        set k3 64
+        jr r0 rev8(7) rev8(2) w1
+        set k3 32
+        jr r0 rev8(7) rev8(3) w1
+        set k3 16
+        jr r0 rev8(7) rev8(4) w1
+        set k3 8
+        jr r0 rev8(7) rev8(5) w1
+        set k3 4
+        jr r0 rev8(7) rev8(6) w1
+        set k3 2
+        jmp w1
+; ---- REPEAT
+rp:     set l1 256              ; L1 := number + 1 = 256 - all the bits that are 0. The lowest bit now, the others after the stop bit
+        jr r0 rev8(1) rev8(1) w1
+        loop l1 w1
+cnt:    jr r0 rev8(2)*2 rev8(2)*2 c2
+        loop l1 c1
+c1:     loop l1 c2
+c2:     jr r0 rev8(4)*2 rev8(4)*2 c3
+        set l0 4
+c2a:    loop l1 c2b
+c2b:    loop l0 c2a
+c3:     jr r0 rev8(8)*2 rev8(8)*2 c4
+        set l0 8
+c3a:    loop l1 c3b
+c3b:    loop l0 c3a
+c4:     jr r0 rev8(16)*2 rev8(16)*2 c5
+        set l0 16
+c4a:    loop l1 c4b
+c4b:    loop l0 c4a
+c5:     jr r0 rev8(32)*2 rev8(32)*2 c6
+        set l0 32
+c5a:    loop l1 c5b
+c5b:    loop l0 c5a
+c6:     jr r0 rev8(64)*2 rev8(64)*2 c7
+        set l0 64
+c6a:    loop l1 c6b
+c6b:    loop l0 c6a
+c7:     jr r0 rev8(128)*2 rev8(128)*2 c8
+        set l0 128
+c7a:    loop l1 c7b
+c7b:    loop l0 c7a
+c8:     jmp again

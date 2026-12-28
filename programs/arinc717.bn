@@ -1,0 +1,120 @@
+; ARINC 717 (before: 573): the endless data stream from the acquisition unit (A) to the flight data recorder. One direction, no pauses.
+; Harvard biphase: the level changes at the start of every bit, and once more in the middle of a 1. Words of 12 bits, lowest bit first.
+; A frame has 4 subframes of one second each, with 64 to 8192 words. The first word of a subframe is its sync word, in octal 1107, 2670, 5107, 6670.
+; The program makes and checks the sync words. A receiver looks for the first one and expects every other one in its place, or it searches again.
+; Sources: https://holtic.com/arinc-717, data sheet HI-3717 of the maker (words, order, sync words, rates. Its page 9 says 2507 once, its table 2670),
+; and its figure 6 (the middle edge is a 1), https://en.wikipedia.org/wiki/Harvard_biphase
+; A's queue: for every word two bytes: the low 8 bits, then the high 4 bits. When it is empty the stream breaks off.
+.name ARINC 717
+.param WORDS = 64               ; per subframe, also the sync word. 256 is the most this program can count
+.param BAUD = WORDS * 12
+.param DIV = max(1, round(CLK / (BAUD * 512)))
+.pins d one zero                ; one and zero need no wire: they are a store of ones and zeros for r1
+.idle1 d one
+.pre DIV-1                      ; the timer counts about 1/512 bit
+.line table=0x3131 toggle lv=1
+.time bt = CLK / (BAUD * DIV)
+.time b34 = CLK / (BAUD * DIV) * 3 / 4
+.time b98 = CLK / (BAUD * DIV) * 9 / 8
+.tag low 0
+.tag high 1                     ; the high 4 bits, shifted up by 4
+.tag subframe 2                 ; a good sync word: 1 to 4
+.tag lost 3                     ; the stream broke off, or a sync word was not in its place, or data looked like the first half of one
+start:  sys frame line clr0 clr1 untrack
+        jnot roleA hunt
+wait:   jnot txne wait
+        edge A d 1
+        tick @bt
+        get B:one crc           ; r1 marks the subframe: 1, 2, 4, 8
+        set l1 1                ; l1 counts the words down, 1 = the next one is a sync word
+; ---- the low 8 bits
+word:   jlast l1 s
+        jnot roleA w1
+        jnot txne lost
+w1:     load A fifo wait rev
+        jmp w2
+s:      jr r1 5 0 s24
+        load A imm=rev8(0x47)
+        jmp w2
+s24:    load A imm=rev8(0xB8)
+w2:     set l0 8
+b:      bit A:d line=0
+        get A:d line=0 @bt/4
+        bit A:d line=1 @bt/2
+        get A:d line=1 last @b34
+        jif roleA b1
+        sys track=d             ; the others follow the edge at the start of the next bit
+        tick @b98
+        sys untrack
+        jmp b2
+b1:     tick @bt
+b2:     loop l0 b
+        jif lerr lost
+        jlast l1 sh
+        push r0 tag=low rev
+        load A fifo wait rev
+        jmp h
+sh:     jr r1 5 0 e24
+        jrn r0 0xFF rev8(0x47) lost
+        load A imm=rev8(0x02)
+        jr r1 1 1 h
+        load A imm=rev8(0x0A)
+        jmp h
+e24:    jrn r0 0xFF rev8(0xB8) lost
+        load A imm=rev8(0x05)
+        jr r1 2 2 h
+        load A imm=rev8(0x0D)
+; ---- the high 4 bits
+h:      set l0 4
+        sys clr0
+c:      bit A:d line=0
+        get A:d line=0 @bt/4
+        bit A:d line=1 @bt/2
+        get A:d line=1 last @b34
+        jif roleA c1
+        sys track=d
+        tick @b98
+        sys untrack
+        jmp c2
+c1:     tick @bt
+c2:     loop l0 c
+        jif lerr lost
+        jlast l1 sync
+        push r0 tag=high rev
+        loop l1 word            ; always jumps
+sync:   set l1 WORDS
+        jr r1 1 1 f1
+        jr r1 2 2 f2
+        jr r1 4 4 f3
+        jrn r0 0x0F 0b1011 lost ; 0xD, lowest bit first
+        push imm=4 tag=subframe
+        sys clr1
+        get B:one crc
+        jmp word
+f1:     jrn r0 0x0F 0b0100 lost
+        push imm=1 tag=subframe
+        jmp nx
+f2:     jrn r0 0x0F 0b1010 lost
+        push imm=2 tag=subframe
+        jmp nx
+f3:     jrn r0 0x0F 0b0101 lost
+        push imm=3 tag=subframe
+nx:     get B:zero crc
+        jmp word
+lost:   push imm=0 tag=lost
+        jmp start
+; ---- a receiver looks for the first sync word
+hunt:   edge A d 1
+        edge A d 0
+        jnot long@b34 hunt      ; a level that lasted a whole bit: a new bit starts here
+        sys line
+x:      get A:d line=0 @bt/4
+        get A:d line=1 last @b34
+        jif lerr start
+        sys track=d
+        tick @b98
+        sys untrack
+        jrn r0 0xFF rev8(0x47) x
+        get B:one crc           ; perhaps the start of the first sync word. The next 4 bits tell
+        set l1 1
+        jmp sh

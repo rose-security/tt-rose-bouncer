@@ -1,0 +1,145 @@
+; HCS08 background debug mode: one wire (BKGD) between a debugger (A) and a chip (B). Most significant bit first.
+; Time unit: the chip's BDC clock. The debugger starts every bit with a falling edge, a bit takes 16 clocks. From A: 1 = short low, 0 = long low, B looks after 10 clocks.
+; From B: A lets go after a few clocks, B holds the wire low for 13 clocks if the bit is 0, and A looks after 10 clocks.
+; A command is one byte, then 0 to 3 bytes from A, then for most commands a pause of 16 clocks, then 0 to 2 bytes from B. The program knows the length of all of them.
+; After the command D5 the chip says "done" with a low pulse of 16 clocks (ACK) in place of the pause, 32 clocks after the command or later. D6 switches this off.
+; Some commands never get an ACK, only the pause: E1, C1, 71 and 51 (their answer has the status byte in it) and 18.
+; SYNC: A holds the wire low for 128 clocks or more, B answers with a low pulse of 128 clocks. So A can measure the speed.
+; More than 512 clocks without a falling edge inside a command: the chip forgets the command.
+; A's queue: command and its bytes, (1, 0) = SYNC. B's queue: what B answers (status, data). With ACK on, B waits for its host before it says "done" to a read.
+; The real wire gets a short high pulse after every low one. Here nobody drives it high, so the pull-up has to be strong (about 100 ns).
+; If a "done" never comes, A's host has to start the core again and send SYNC.
+; Source: HCS08 Family Reference Manual, 7.3 (which commands get an ACK: end of 7.3.6), https://physics.mcmaster.ca/PHYS4DA3/MCU/MC9S08/HCS08RMV1%20Reference%20Manual.pdf
+.name BDM
+.param BDC = 4000000            ; the chip's BDC clock
+.need CLK * 15 / BDC <= 255     ; the times below are counted in clocks of this chip: at 60 MHz BDC has to be 3.6 MHz or more
+.param ONE = CLK * 24 / BDC
+.pins bkgd
+.od bkgd
+.idle1 bkgd
+.time sync = CLK * 128 / BDC    ; sync/8 = 16 clocks = one bit
+.time pause = 0                 ; two marks for this command: 0 = yes, 65535 = no ("a wait of 0 or longer" is always true)
+.time answer = 0                ; the answer: 0 = two bytes, ONE = one byte, 65535 = none. The last wait is always between ONE/8 and ONE where this is asked
+.time noack = 0                 ; there is never an ACK
+.timeout CLK * 512 / BDC
+.tag cmd 0
+.tag wdata 1
+.tag rdata 2
+.tag ack 3
+.tag sync 4                     ; length of the answer to SYNC in clocks of this chip, high byte
+.tag synclow 5
+.tag abort 6                    ; the command took too long
+        edge A bkgd 1
+        jnot tmo start
+        push imm=0 tag=abort
+start:  sys frame
+        set l0 8
+        edge A bkgd 0 rdy @sync/8
+        load A fifo
+        jnot sel0 c1
+        tick @sync              ; SYNC (only A knows this now)
+        tick @sync/8
+        edge A bkgd 1
+        jmp resp
+c:      edge A bkgd 0 tmo @sync/8
+c1:     bit A:bkgd @(CLK*4/BDC)
+        get A:bkgd @(CLK*10/BDC)
+        edge A bkgd 1 keep @(CLK*13/BDC)
+        jif long@sync resp
+        loop l0 c
+        push r0 tag=cmd
+; ---- what belongs to this command?
+        jrn r0 0xFF 0xD5 f1
+        set crc 1               ; the checksum register remembers: not 0 = ACK is on
+f1:     jrn r0 0xFF 0xD6 f2
+        set crc 0
+f2:     set k1 0
+        set k2 65535
+        set k3 0
+        jr r0 0x0F 0x01 f2a     ; E1, C1, 71, 51
+        jr r0 0xFF 0x18 f2a
+        set k3 65535
+f2a:    jr r0 0x20 0x20 f3      ; E., 6., 7.: B answers
+        jrn r0 0x0F 0x01 f5     ; C1, 51: B answers with its status
+        set k2 ONE
+        jmp f5
+f3:     set k2 ONE
+        jr r0 0x0F 0x01 f4      ; E1, 71
+        jr r0 0x02 0x02 f4      ; E2, 6B, 6F
+        jr r0 0x0C 0x0C f4      ; 6C
+        jrn r0 0x88 0x88 f5     ; E8
+f4:     set k2 0
+f5:     jrn r0 0xD0 0xC0 f6
+        jr r0 0x0E 0 f6
+        set k1 65535            ; C2, C4, E2, E4, E8: no pause
+f6:     jr r0 0xFE 0xC0 w3      ; C0, C1: address and data
+        jr r0 0xFE 0xE0 w2      ; E0, E1: address
+        jr r0 0xFF 0xC2 w2
+        jr r0 0xFF 0xC4 w1
+        jr r0 0xF0 0x50 w1
+        jrn r0 0xF0 0x40 done
+        jr r0 0x02 0x02 w2      ; 4B, 4F
+        jr r0 0x04 0x04 w2      ; 4C
+w1:     set l1 1
+        jmp w
+w2:     set l1 2
+        jmp w
+w3:     set l1 3
+; ---- bytes from A
+w:      set l0 8
+        edge A bkgd 0 rdy tmo @sync/8
+        load A fifo
+        jmp a1
+a:      edge A bkgd 0 tmo @sync/8
+a1:     bit A:bkgd @(CLK*4/BDC)
+        get A:bkgd @(CLK*10/BDC)
+        edge A bkgd 1 keep @(CLK*13/BDC)
+        loop l0 a
+        push r0 tag=wdata
+        loop l1 w
+; ---- pause or ACK
+done:   jnot long@pause rd
+        tick @sync/8      ; the end of the last bit
+        tick @sync/8
+        jif crcok rd
+        jif long@noack rd
+        jif long@answer/8 d1
+        edge B bkgd 0 @sync/8
+        jmp d2
+d1:     edge B bkgd 0 rdy @sync/8
+d2:     edge B bkgd 1 @sync/8
+        tick keep @(CLK*2/BDC)  ; (the middle: A's side needs a moment to get high too, only then turn round)
+        edge A bkgd 1 keep
+        push imm=1 tag=ack
+; ---- bytes from B
+rd:     tick keep @(CLK*4/BDC)
+        jnot long@answer/8 start
+        set l1 1
+        jnot long@answer r
+        set l1 2
+r:      load B fifo else=0xFF
+        set l0 8
+b:      edge A bkgd 0 tmo @sync/8
+        jif roleA b2
+        jnot roleB b1
+        bit B:bkgd              ; B takes over at once, while A still holds the wire
+b1:     bit B:bkgd @(CLK*2/BDC) ; (the middle turns round here)
+b2:     drv A bkgd z solo @(CLK*4/BDC)
+        get B:bkgd @(CLK*10/BDC)
+        edge B bkgd 1 keep @(CLK*13/BDC)
+        tick keep @(CLK*15/BDC)
+        edge A bkgd 1 keep
+        loop l0 b
+        push r1 tag=rdata
+        loop l1 r
+        jmp start
+resp:   sys event
+        tick keep @(CLK*8/BDC)
+        edge B bkgd 1 keep
+        edge B bkgd 0 @sync/8
+        edge B bkgd 1 @sync
+        push tch tag=sync
+        push tc tag=synclow
+        tick keep @(CLK*2/BDC)
+        edge A bkgd 1 keep
+        jmp start

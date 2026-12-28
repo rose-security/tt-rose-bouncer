@@ -1,0 +1,53 @@
+; Amiga keyboard cable: the keyboard (A) makes the clock, both sides use the data wire. Open collector, both wires rest high.
+; A key code has 7 bits and a flag: 0 = pressed, 1 = released. The 7 bits go first (highest first), the flag last. A 1 is a low data wire.
+; Data changes 20 us before the clock falls, the clock is low for 20 us, 20 us later the next bit: 60 us per bit. The computer reads at the rising edge.
+; After the 8th bit the computer (B) pulls the data wire low: "I have it". 1 us is enough for some keyboards, 85 us for all.
+; No such pulse within 143 ms: the keyboard sends single 1 bits, each with the same wait, until the pulse comes. Then it has to send F9 and the lost code again.
+; A's queue: (0, code) = key pressed, (1, code) = key released. The special codes 78 and F9 to FE have 8 bits: F9 = (1, 0x79), 78 = (0, 0x78).
+; B's queue: one item, any value, for each pulse: the computer's program decides when it has taken the code. A's host sends F9 and the code again when it reads "lost".
+; Source: Amiga Hardware Reference Manual, appendix H (copy: https://sblive.w10.site/ZX-Spectrum/AMIGAHardware/APPENDIXH.html). One time step is 2.5 us.
+.name Amiga keyboard
+.param WAIT = 143000            ; us
+.pins kclk kdat
+.od kclk kdat
+.idle1 kclk kdat
+.line table=0x0F0F
+.pre CLK/400000-1
+.timeout WAIT / 2.5
+.tag down 0
+.tag up 1
+.tag lost 2                     ; the computer did not answer
+        jnot tmo start
+        push imm=0 tag=lost
+        sys frame
+        drv A kdat 1            ; the middle turns round now, not only at the next line
+        drv A kdat 0 @8         ; a single 1
+        edge A kclk 0 @16
+        edge A kclk 1 @8
+        jmp ack
+start:  sys frame
+        load A fifo wait
+        get A:kdat              ; only 7 bits: leave out the highest one
+        sys clr0 line event
+        set l0 7
+b:      bit A:kdat line=0 @8
+        edge A kclk 0 @16
+        edge A kclk 1 @8
+        get A:kdat line=0 last
+        loop l0 b
+        jif sel0 r1             ; only A loads anything with a kind
+        drv A kdat 1 @8
+        jmp r2
+r1:     drv A kdat 0 @8
+r2:     edge A kclk 0 @16
+        edge A kclk 1 @8
+        jnot x.kdat up
+        push r0 tag=down
+        jmp ack
+up:     push r0 tag=up
+ack:    drv A kdat z @8
+        tick keep @16           ; the wire has to get high on both sides, then the middle turns round
+        edge B kdat 0 rdy tmo @24
+        load B fifo
+        edge B kdat 1 @35       ; 87.5 us
+        jmp start

@@ -1,0 +1,71 @@
+; Tyre pressure sensor (TPMS) PMV-C210, used in Toyota cars. Baseband: the digital signal before the transmitter or after the receiver. It rests low.
+; About 10 kbit/s, differential Manchester: the level changes at the start of every bit, and once more in the middle of a 0. Highest bit first.
+; In half bits: 0 1 0 1 0 1 0 1 0 0 1 1 1 1, then 72 bits, then one more change and three half bits without a change.
+; Bytes: 4 sensor number, status bit and pressure (8 bits) and temperature (8 bits) and 7 bits state, pressure inverted, CRC-8.
+; CRC: x^8 + x^2 + x + 1, start value 0x80, over the first 8 bytes. The chip makes and checks it.
+; Sources: https://github.com/merbanan/rtl_433 (src/devices/tpms_toyota.c), https://github.com/cdeletre/txtpms (README: a whole frame half bit by half bit).
+; Both were worked out by users, there is no document of the maker. rtl_433 takes 52 us for a half bit, txtpms 50 us.
+; A's queue: 8 bytes per frame. B's queue: nothing, B is the car.
+.name TPMS PMV-C210
+.param HALF = 50                ; us, half a bit
+.pins d
+.crc 8 0x07
+.line table=0x1313 toggle lv=1
+.time h4 = CLK/1000000*HALF*4
+.time thr = CLK/1000000*HALF*3.5
+.time h3 = CLK/1000000*HALF*3
+.tag data 0
+.tag crc 1
+.tag ok 2                       ; 1 = the CRC is right and every bit had its change
+start:  sys frame line untrack
+        edge A d 0
+        jnot roleA hunt
+        load A fifo wait
+        tick @h4
+        tick @h4
+        set l0 3
+p:      edge A d 1 @h4/4
+        edge A d 0 @h4/4 loop l0 p
+        edge A d 1 @h4/4
+        edge A d 0 @h4/4
+        edge A d 1 @h4/2
+        edge A d 0 @h4          ; the first bit starts
+        jmp go
+hunt:   edge A d 1
+        edge A d 0
+        jnot long@thr hunt      ; four half bits high: nowhere else
+go:     set crc 0x80000000
+        set l1 8
+        jmp b0
+by:     load A fifo wait
+b0:     set l0 8
+b:      bit A:d line=0
+        get A:d line=0 @h4/8
+        sys untrack
+        tick @h4/4
+        bit A:d line=1
+        get A:d line=1 last fold @h4/8
+        sys track=d             ; the change at the start of the next bit sets the timers right
+        tick @h4/4 loop l0 b
+        push r0 tag=data
+        loop l1 by
+        set l0 8
+c:      bit A:d line=0 crc
+        get A:d line=0 crc @h4/8
+        sys untrack
+        tick @h4/4
+        bit A:d line=1 crc
+        get A:d line=1 last crc fold @h4/8
+        sys track=d
+        tick @h4/4 loop l0 c
+        push r0 tag=crc
+        bit A:d line=0          ; the last change
+        sys untrack
+        tick @h3
+        edge A d 0
+        jif lerr bad
+        jnot crcok bad
+        push imm=1 tag=ok
+        jmp start
+bad:    push imm=0 tag=ok
+        jmp start

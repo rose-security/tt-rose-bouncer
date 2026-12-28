@@ -1,0 +1,234 @@
+; Maple bus, the controller port of the Dreamcast console: two wires that take turns as clock. The console (A) asks, the device (B) answers.
+; The first bit is on wire b and counts when a falls, the next bit is on a and counts when b falls, and so on. Most significant bit first.
+; Each bit has three steps of about 160 ns (console, 2 Mbit/s) or 250 ns (device): the clock wire goes high, the other wire gets the bit, the clock wire falls.
+; Start: a low, four pulses on b, a high. End: b low, two pulses on a, b high. At rest both wires are high through resistors.
+; A frame: number of data words (4 bytes each), sender, receiver, command, data, XOR of all bytes. The program makes and checks the XOR, and counts the words.
+; A's queue: number of words, sender, receiver, command, data. B's queue: the same for the answer. Bytes in the order of the wire (the low byte of a data word first).
+; No edge for 1 ms (our choice): no device, or a broken frame. Then everybody starts again and reports "none".
+; Not here: the other start signals (reset, light gun).
+; Sources: https://dreamcast.wiki/Maple_bus and the decoder maple_bus of sigrok
+.name Maple bus
+.param PA = round(CLK/6000000)  ; a step of the console: 167 ns
+.param PB = round(CLK/4000000)  ; a step of the device: 250 ns
+.param BAD = 0                  ; for a test: another number here = this side computes wrong checksums
+.pins a b
+.idle1 a b
+.crc 8 0x01                     ; with this polynomial the checksum is the XOR of the bytes
+.time data = 0                  ; a mark: 0 = there are data words, 65535 = none ("the last wait was 0 or longer" is always true)
+.timeout min(CLK/1000,65535) all
+.tag size 0
+.tag from 1
+.tag to 2
+.tag cmd 3
+.tag data 4
+.tag rsize 5                    ; the same for the answer
+.tag rfrom 6
+.tag rto 7
+.tag rcmd 8
+.tag rdata 9
+.tag wrong 10                   ; wrong checksum from A
+.tag rwrong 11                  ; wrong checksum from B
+.tag none 12
+        jnot tmo start
+        push imm=0 tag=none
+start:  sys frame release
+        load A fifo wait
+        edge A a 0 idle @PA
+        set l0 4                ; start: four pulses on b while a is low
+as:     edge A b 0 @PA
+        edge A b 1 @PA loop l0 as
+        edge A a 1 @PA
+        set crc BAD
+        set l0 4
+a1:     edge A a 1 @PA
+        bit A:b @PA
+        edge A a 0 @(PA*2)
+        get A:b fold
+        edge A b 1 @PA
+        bit A:a @PA
+        edge A b 0 @(PA*2)
+        get A:a fold
+        loop l0 a1
+        push r0 tag=size
+        sys len0
+        set k0 65535
+        jr r0 0xFF 0 a2x
+        set k0 0
+a2x:    load A fifo wait
+        set l0 4
+a2:     edge A a 1 @PA
+        bit A:b @PA
+        edge A a 0 @(PA*2)
+        get A:b fold
+        edge A b 1 @PA
+        bit A:a @PA
+        edge A b 0 @(PA*2)
+        get A:a fold
+        loop l0 a2
+        push r0 tag=from
+        load A fifo wait
+        set l0 4
+a3:     edge A a 1 @PA
+        bit A:b @PA
+        edge A a 0 @(PA*2)
+        get A:b fold
+        edge A b 1 @PA
+        bit A:a @PA
+        edge A b 0 @(PA*2)
+        get A:a fold
+        loop l0 a3
+        push r0 tag=to
+        load A fifo wait
+        set l0 4
+a4:     edge A a 1 @PA
+        bit A:b @PA
+        edge A a 0 @(PA*2)
+        get A:b fold
+        edge A b 1 @PA
+        bit A:a @PA
+        edge A b 0 @(PA*2)
+        get A:a fold
+        loop l0 a4
+        push r0 tag=cmd
+        jnot long@data asum
+aw:     set l0 16               ; a word: 16 pairs of bits
+aby:    sys clr1
+        load A fifo wait
+ad:     edge A a 1 @PA
+        bit A:b @PA
+        get B:a crc             ; a is high: a mark in r1 for every pair (crc: this does not use up data)
+        edge A a 0 @(PA*2)
+        get A:b fold
+        edge A b 1 @PA
+        bit A:a @PA
+        edge A b 0 @(PA*2)
+        get A:a fold
+        jr r1 0x0F 0x0F adb
+        loop l0 ad
+adb:    push r0 tag=data
+        loop l0 aby
+        loop l1 aw
+asum:   set l0 4                ; the checksum
+a5:     edge A a 1 @PA
+        bit A:b crc @PA
+        edge A a 0 @(PA*2)
+        get A:b crc fold
+        edge A b 1 @PA
+        bit A:a crc @PA
+        edge A b 0 @(PA*2)
+        get A:a crc fold
+        loop l0 a5
+        edge A a 1 @PA           ; end: two pulses on a while b is low
+        edge A b 1 @PA
+        edge A b 0 @PA
+        edge A a 0 @PA
+        edge A a 1 @PA
+        edge A a 0 @PA
+        edge A a 1 @PA
+        edge A b 1 @PA
+        jif crcok aok
+        push imm=0 tag=wrong
+aok:    drv A a z @PA
+        drv A b z
+        drv B a z               ; (the middle turns round here)
+        drv B b z
+; ---- answer
+        edge B a 0 rdy tmo @PB
+        load B fifo wait
+        set l0 4                ; start: four pulses on b while a is low
+bs:     edge B b 0 @PB
+        edge B b 1 @PB loop l0 bs
+        edge B a 1 @PB
+        set crc BAD
+        set l0 4
+b1:     edge B a 1 @PB
+        bit B:b @PB
+        edge B a 0 @(PB*2)
+        get B:b fold
+        edge B b 1 @PB
+        bit B:a @PB
+        edge B b 0 @(PB*2)
+        get B:a fold
+        loop l0 b1
+        push r1 tag=rsize
+        sys len1
+        set k0 65535
+        jr r1 0xFF 0 b2x
+        set k0 0
+b2x:    load B fifo wait
+        set l0 4
+b2:     edge B a 1 @PB
+        bit B:b @PB
+        edge B a 0 @(PB*2)
+        get B:b fold
+        edge B b 1 @PB
+        bit B:a @PB
+        edge B b 0 @(PB*2)
+        get B:a fold
+        loop l0 b2
+        push r1 tag=rfrom
+        load B fifo wait
+        set l0 4
+b3:     edge B a 1 @PB
+        bit B:b @PB
+        edge B a 0 @(PB*2)
+        get B:b fold
+        edge B b 1 @PB
+        bit B:a @PB
+        edge B b 0 @(PB*2)
+        get B:a fold
+        loop l0 b3
+        push r1 tag=rto
+        load B fifo wait
+        set l0 4
+b4:     edge B a 1 @PB
+        bit B:b @PB
+        edge B a 0 @(PB*2)
+        get B:b fold
+        edge B b 1 @PB
+        bit B:a @PB
+        edge B b 0 @(PB*2)
+        get B:a fold
+        loop l0 b4
+        push r1 tag=rcmd
+        jnot long@data bsum
+bw:     set l0 16               ; a word: 16 pairs of bits
+bby:    sys clr0
+        load B fifo wait
+bd:     edge B a 1 @PB
+        bit B:b @PB
+        get A:a crc             ; a is high: a mark in r0 for every pair
+        edge B a 0 @(PB*2)
+        get B:b fold
+        edge B b 1 @PB
+        bit B:a @PB
+        edge B b 0 @(PB*2)
+        get B:a fold
+        jr r0 0x0F 0x0F bdb
+        loop l0 bd
+bdb:    push r1 tag=rdata
+        loop l0 bby
+        loop l1 bw
+bsum:   set l0 4                ; the checksum
+b5:     edge B a 1 @PB
+        bit B:b crc @PB
+        edge B a 0 @(PB*2)
+        get B:b crc fold
+        edge B b 1 @PB
+        bit B:a crc @PB
+        edge B b 0 @(PB*2)
+        get B:a crc fold
+        loop l0 b5
+        edge B a 1 @PB           ; end: two pulses on a while b is low
+        edge B b 1 @PB
+        edge B b 0 @PB
+        edge B a 0 @PB
+        edge B a 1 @PB
+        edge B a 0 @PB
+        edge B a 1 @PB
+        edge B b 1 @PB
+        jif crcok bok
+        push imm=0 tag=rwrong
+bok:    drv B a z @PB
+        drv B b z
+        jmp start

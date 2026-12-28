@@ -1,0 +1,111 @@
+; DisplayPort AUX channel, 1 Mbit/s: the side channel of a monitor cable. Half duplex on one pair, here on the data wire of a transceiver.
+; A is the source (graphics card), B the sink (monitor). Every request gets one reply.
+; Manchester II, highest bit first: a 1 is high then low, a 0 is low then high. A message: 10 to 16 zeros (pre-charge), 16 zeros (sync),
+; high for 2 us and low for 2 us (both no Manchester code: the sync ends), bytes, high for 2 us and low for 2 us (stop).
+; Request: 4 bits command, 20 bits address, 8 bits number of data bytes - 1, data. Commands: 8 = write, 9 = read (native), 0 / 1 = I2C write / read,
+; 4 / 5 the same with more to come. Reply: 4 bits (0 = ACK, 1 = NACK, 2 = DEFER; I2C: 4, 8), 4 bits 0, data.
+; A NACK to a native write is followed by one byte: how many data bytes were written. B's host sends it. (This rule stands in the DisplayPort standard,
+; which is for members only; seen as a quotation in a web search, no public document of a maker found.)
+; Sources: https://www.ti.com/lit/pdf/SLLA680 (figure 1-2: code, figure 5-3 and 5-4: a real transfer, commands, replies),
+; https://patents.google.com/patent/US8013763B2/en (pre-charge, sync, stop. It says that a 1 is low then high; the measured picture shows the opposite)
+; A's queue: the bytes of a request, the last one with kind 1. B's queue: the bytes of the reply, the last one with kind 1, ready before WAIT is over.
+.name DisplayPort AUX
+.param PRE = 12                 ; pre-charge
+.param WAIT = 400               ; microseconds: no reply after this time (no source found for this number)
+.param US = CLK // 1000000
+.param HALF = US // 2
+.pins d
+.idle1 d
+.line table=0x1212
+.time long2 = US * 7 / 4        ; longer than anything in Manchester code
+.time stop = US * 2
+.time gap = US * 10
+.timeout WAIT * US
+.tag request 0
+.tag end 1                      ; the request is complete
+.tag reply 2
+.tag done 3                     ; the reply is complete
+.tag none 4                     ; no reply, or a message broke off
+        jnot tmo start          ; l1 says what the core was waiting for
+        jlast l1 rstop
+        loop l1 t2
+t2:     jlast l1 bstop
+        push imm=0 tag=none
+start:  sys frame release
+        jnot roleA hunt
+; ---- request
+        load A fifo wait
+        edge A d 1
+        tick @gap
+        set l0 PRE+16
+z:      edge A d 0 @HALF
+        edge A d 1 @HALF loop l0 z
+        edge A d 0 @(HALF+US*2) ; the sync ends: high
+        jmp data
+hunt:   edge A d 1
+        edge A d 0
+        jnot long@long2 hunt
+        tick keep @(HALF*3/2)
+        jif x.d hunt            ; that was only the silence before the first zero
+data:   tick @(US*2-HALF)       ; low. In half a bit the first bit starts
+        set l1 1
+        set tmo US*13/6
+by:     set l0 8
+b:      bit A:d line=0 @HALF    ; the clock starts again in the middle of every bit
+        get A:d line=0 last @(HALF*3/2)
+        jr r0 1 1 o
+        edge A d 1 tmo @US
+        jmp n
+o:      edge A d 0 tmo @US      ; no edge here: this is the stop. The receivers go to the first line
+n:      loop l0 b
+        push r0 tag=request
+        jnot roleA by
+        jif sel0 e
+        load A fifo wait
+        jmp by
+e:      edge A d 1 @HALF
+rstop:  set l1 3
+        edge A d 0 tmo @stop
+        tick @stop
+        push imm=0 tag=end
+; ---- reply
+        set tmo WAIT*US
+        set l1 3
+        drv A d z
+        edge B d 0 rdy tmo @gap
+        load B fifo
+        jnot roleB bhunt
+        set l0 PRE+16
+        jmp y1
+y:      edge B d 0 @HALF
+y1:     edge B d 1 @HALF loop l0 y
+        edge B d 0 @(HALF+US*2)
+        jmp bdata
+bhunt:  edge B d 1 tmo
+        edge B d 0 tmo
+        jnot long@long2 bhunt
+        tick keep @(HALF*3/2)
+        jif x.d bhunt
+bdata:  tick @(US*2-HALF)
+        set l1 2
+        set tmo US*13/6
+bby:    set l0 8
+c:      bit B:d line=0 @HALF
+        get B:d line=0 last @(HALF*3/2)
+        jr r1 1 1 co
+        edge B d 1 tmo @US
+        jmp cn
+co:     edge B d 0 tmo @US
+cn:     loop l0 c
+        push r1 tag=reply
+        jnot roleB bby
+        jif sel0 be
+        load B fifo wait
+        jmp bby
+be:     edge B d 1 @HALF
+bstop:  set l1 3
+        edge B d 0 tmo @stop
+        tick @stop
+        push imm=0 tag=done
+        drv B d z
+        jmp start

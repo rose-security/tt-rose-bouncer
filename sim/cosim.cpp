@@ -2,13 +2,16 @@
 // usage: cosim <seed> <runs> <cycles per run>
 #include "Vbn_cluster.h"
 #include "Vbn_cluster___024root.h"
-#include "../model/model.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <random>
 #include <vector>
 #include <string>
 #include <map>
+#include <array>
+#define private public                                            // the comparison looks at every register of the model
+#include "../model/model.hpp"
+#undef private
 #ifndef NC
 #define NC 4
 #endif
@@ -126,14 +129,26 @@ int main(int argc, char** argv) {
       cmp("uo", v->uo, out.uo_out & 0xFC); cmp("irq", v->irq, out.irq);
       if (in.bus_re && (in.bus_addr >> 12) != 0 ) cmp("rdata", v->bus_rdata, out.bus_rdata);
       auto* R = v->rootp;
-#define CORE(c) { auto d = m.debug(c); char n[40]; \
-      }
       // instruction trace for the failure report
       v->clk = 1; v->eval();
       Debug d[NC]; for (int c = 0; c < NC; c++) d[c] = m.debug(c);
-#define C1(c, f, mf) snprintf(nm, 40, "core%d." #mf " (after edge)", c); cmp(nm, R->bn_cluster__DOT__g_core__BRA__##c##__KET____DOT__u_core__DOT__##f, d[c].mf);
-#define CA(c) C1(c, T, T) C1(c, r0, r0) C1(c, r1, r1) C1(c, O, O) C1(c, L0, L0) C1(c, L1, L1) C1(c, CRC, CRC) C1(c, role, role) C1(c, xd, xd) C1(c, xv, xv) C1(c, yd, yd) C1(c, yv, yv)
       char nm[40];
+// every register of a core, by its name in the Verilog and its value in the model
+#define AT(c, u, f) R->bn_cluster__DOT__g_core__BRA__##c##__KET____DOT__##u##__DOT__##f
+#define C1(c, f, val) snprintf(nm, 40, "core%d." #f " (after edge)", c); cmp(nm, AT(c, u_core, f), val);
+#define C2(c, f) C1(c, f, z.f)
+#define PER_PIN(a, bits) uint64_t(a[0]) | uint64_t(a[1]) << bits | uint64_t(a[2]) << 2 * bits | uint64_t(a[3]) << 3 * bits
+// a queue: how many items, and each of them in its order
+#define QUEUE(c, u, f, n) { unsigned rp = AT(c, u, rp), k = (AT(c, u, wp) - rp) & (2 * n - 1); snprintf(nm, 40, "core%d." #u " items", c); cmp(nm, k, f.count); \
+        for (unsigned i = 0; i < k && !bad; i++) { snprintf(nm, 40, "core%d." #u " item %u", c, i); cmp(nm, AT(c, u, mem)[(rp + i) & (n - 1)], f.buf[(f.rd + i) & (n - 1)]); } }
+#define CA(I) { auto& q = m.s_.c[I]; auto& z = q.core; uint64_t fw = 0; for (int i = 0; i < 4; i++) if (z.dir[i]) fw |= 3 << 2 * i;    /* blank counts only while dir is not 0 */ \
+        C2(I, T) C2(I, TC) C1(I, pcnt, z.pc_cnt) C2(I, r0) C2(I, r1) C2(I, O) C2(I, osel) C2(I, rep) C2(I, ro) C1(I, mod, z.mod[0] | z.mod[1] << 1) \
+        C1(I, L0, z.L[0]) C1(I, L1, z.L[1]) C1(I, K0, z.K[0]) C1(I, K1, z.K[1]) C1(I, K2, z.K[2]) C1(I, K3, z.K[3]) C2(I, TMO) C2(I, PRE) C2(I, CRC) C2(I, POLY) C2(I, LTAB) C2(I, LCFG) \
+        C1(I, PINS, z.PINS & 0xFF1F) C2(I, lpb) C2(I, lv) C1(I, runl, z.runlen) C2(I, cb) C2(I, stf) C2(I, trk) C2(I, tp) C2(I, bo) C2(I, ph) C2(I, fy) C2(I, role) \
+        C2(I, lost) C2(I, lerr) C2(I, eop) C2(I, tmof) C2(I, blocked) C2(I, alert) C2(I, ovf) C2(I, halted) C2(I, late) C1(I, brk, z.broken) C1(I, moved, PER_PIN(z.moved, 1)) \
+        C1(I, xd, z.d[0]) C1(I, xv, z.v[0]) C1(I, yd, z.d[1]) C1(I, yv, z.v[1]) C1(I, dir, PER_PIN(z.dir, 2)) \
+        snprintf(nm, 40, "core%d.blank (after edge)", I); cmp(nm, AT(I, u_core, blank) & fw, (PER_PIN(z.blank, 2)) & fw); \
+        QUEUE(I, u_tx, q.tx, 8) QUEUE(I, u_rx, q.rx, 16) }
       CA(0) CA(1)
 #if NC > 2
       CA(2) CA(3)

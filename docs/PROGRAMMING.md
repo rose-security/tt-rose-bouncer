@@ -82,7 +82,7 @@ The timer starts again at every *event*: a finished `edge`, `tick` or `choice`, 
 | `edge O pin v [rdy] [tmo] [idle] [keep] [loop l0 lab] [@t]` | O drives the pin to v, everybody else waits until it gets there. `rdy`: O first waits until its host has sent something. `keep`: the timer goes on |
 | `tick [keep] [loop l0 lab] [@t]` | wait |
 | `bit [A:p] [B:q] [line=n] [diff] [crc] [raw] [@t]` | the owners put out their next bit. `line`: through the line code, piece n. `diff`: the next pin gets the opposite. `crc`: a bit of the checksum. `raw`: no stuffing |
-| `get [A:p] [B:q] [line=n] [last] [diff] [fold] [arb] [crc] [raw] [@t]` | read a bit: A's goes into `r0`, B's into `r1`, newest bit at the bottom. The owner takes the bit it drives itself (with `arb` it compares it with the wire), everybody else reads the wire. So name the side that sends: to hear A, write `get A:d`, on B too. `last`: the last piece of a bit, decode it. `fold`: add the bit to the checksum. `arb`: if I sent 1 and see 0, I have lost and only listen. `crc`: this is a checksum bit, it does not use up data (also good for a look at the wire that must not move anything). **`get` also moves the owner on to its next bit.** So the sender needs it too: one `bit`, one `get` |
+| `get [A:p] [B:q] [line=n] [last] [diff] [fold] [arb] [crc] [raw] [@t]` | read a bit: A's goes into `r0`, B's into `r1`, newest bit at the bottom. The owner takes the bit it drives itself (with `arb` it compares it with the wire), everybody else reads the wire. So name the side that sends: to hear A, write `get A:d`, on B too. `last`: the last piece of a bit, decode it. `fold`: add the bit to the checksum. `arb`: if I sent 1 and see 0, I have lost and only listen. `crc`: this is a checksum bit, it does not use up data (also good for a look at the wire that must not move anything). **Every `get` without `crc` moves the sending byte on to its next bit, on every chip.** So the sender needs it too: one `bit`, one `get`. A `get ... crc` still shifts `r0` or `r1`: report the byte before you read its parity bit |
 | `choice O p v q [tmo] [idle] [@t]` | three things can happen: p goes to v (go on), q rises (skip one instruction), q falls (skip two instructions). O decides with the kind of the byte that it has loaded last: 0 or 1, 2, 3. [Example](#patterns) |
 | `load O fifo [wait] [rev] [else=n] [sel=k]` | O takes the next byte from its host. `wait`: until there is one. Otherwise it sends `else`, with kind `sel`. The highest bit goes first; `rev` turns the byte around, so that the lowest goes first |
 | `load O imm=n [sel=k]` | O sends this byte |
@@ -193,7 +193,7 @@ ok:     tick @bt
 | Line | Meaning |
 |---|---|
 | `.name Text` | name of the language |
-| `.param NAME = value` | a setting. Change it when assembling: `basm.py my.bn NAME=5` |
+| `.param NAME = value` | a setting. Change it when assembling: `basm.py my.bn NAME=5`. It is a whole number: 12.5 becomes 12, so write 125 and divide by 10 where you use it |
 | `.pins a b c d` | up to four wires |
 | `.idle1 a b` | wires that rest high. All others rest low |
 | `.od a` | open drain: a 1 is made by letting go, and only counts when the wire is really high |
@@ -303,13 +303,17 @@ Cores that share no wires do not disturb each other. In the same test one chip s
 ## Mistakes that are easy to make
 
 1. At the start of a program use `edge A clk 0`, not `drv`. A wire without a resistor can rest at any level, and receivers would start on it.
-2. On open-drain wires add `edge X p 1 keep` before the next falling edge. The wire rises slowly.
+2. On open-drain wires add `edge X p 1 keep` before the next falling edge. The wire rises slowly. Before the other side starts to pull, wait until the wire is really high, or the middle sees an edge that nobody made.
 3. Look at the stop bit before you wait for the next start bit.
 4. Do not load one more byte in the last round of a loop. `jlast` jumps out earlier.
-5. If the direction changes on a wire that is not open drain, release the first side with `drv A pin z`. The middle needs this to turn around.
+5. If the direction changes on a wire that is not open drain, release the first side with `drv A pin z`. The middle needs this to turn around. If that is not enough (B gives the wire back to A), `sys release` lets go on every chip.
 6. If a wire carries no clock, let receivers look a little earlier than the sender sends. Everyone waits for `@t` on their own clock, so a slow receiver falls behind with every bit (see `two_wire_rz.bn`).
 7. Write times with `CLK`, not as clock counts, and leave a margin for a clock that is 0.5 % off. If a program needs one exact clock, say so with `.need`.
 8. A `load` that waits for the host stops the program, but not the timer. Put `sys event` behind it before you count a set-up time.
+9. After `set pre` with a smaller value the timer can stand still for up to 256 clocks, until its divider comes round. `sys event` behind it starts both again.
+10. `bit ... @t` makes *every* role wait for its own `t`. If the receivers measure the speed, only the sender may wait: `jnot roleA x`, `tick @t`, `x: bit ...`.
+11. The kind of the last byte stays, also after `sys frame`. If `sel0` is asked before the next `load`, clear it with `load A imm=0`.
+12. `jlast` is also true in the only round of a loop that runs once. It cannot mark "the first round".
 
 ## Testing a new language
 
@@ -321,7 +325,7 @@ L('sensor', 'sensor', 500, [('ask', 0x05), ('answer', 0x17), ('ask', 0x5B), ('an
   title='Two-wire sensor', down=['clk'], rise=dict(dat=300))      # clk rests low, dat needs 300 ns to rise
 ```
 
-3. `python3 test/run.py sensor` runs it with three chips on one bus and with five chips and a middle. `-c` lists the lines that never ran. `SEED=1` uses other clocks and start values, `REST=1` the other resting level. `MHZ=6` lets slow languages (under about 20 kbit/s) run ten times faster. Every entry needs its own name.
+3. `python3 test/run.py sensor` runs it with three chips on one bus and with five chips and a middle. `-c` lists the lines that never ran. `SEED=1` uses other clocks and start values, `REST=1` the other resting level. `MHZ=6` lets slow languages (under about 20 kbit/s) run ten times faster; programs with `.need CLK` are left out then. Every entry needs its own name.
 4. All chips run the same program, so they can all be wrong in the same way. Add `sigrok=(...)` if sigrok knows the language, or write a small reader in `test/lang_readers.py` and pass it as `check=`. `python3 test/progmut.py` then shows whether it notices mistakes.
 
 The words of a test entry `L(name, program, microseconds, want, a=, b=, ...)`:

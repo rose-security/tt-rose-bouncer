@@ -1,0 +1,94 @@
+; Commodore Datasette (PET, VIC-20, C64): data on a cassette in pulses of three lengths. A is the recorder, B the computer. The computer's read line, at rest high.
+; A pulse is one cycle, low and high of the same length. Every falling edge begins a new one. The tape may run 13 % too fast or 15 % too slow. At the clock of a PAL C64: short 365 us, medium 531 us, long 698 us.
+; 0 = short medium, 1 = medium short. A byte: long medium as a mark, 8 bits with the lowest first, a parity bit that makes the number of ones odd: 9 ms.
+; A block: a leader of short pulses, the bytes, long short as end mark, and short pulses again. Every block comes twice.
+; This program does the pulses, the marks and the parity. What the bytes mean is for the host: the first nine count down, 0x89 to 0x81 in the first copy
+; and 0x09 to 0x01 in the second one, and the last byte is the XOR of the block (without the nine).
+; Sources: https://www.c64-wiki.com/wiki/Datassette_Encoding (its times are half pulses), https://www.pagetable.com/?p=964, and for the PET
+; https://www.atarimagazines.com/compute/issue1/PET_Cassette_Format_Revisited.php
+; A's queue, per block: n = leader of n * 110 short pulses (249 = 10 s for the first block, 50 = 2 s, 1 between the two copies), the bytes, (1, 0) = end.
+.name Commodore Datasette
+.param S = 365                  ; us. NTSC: 352, 512, 672
+.param M = 531
+.param L = 698
+.param UNIT = 110
+.pins d
+.idle1 d
+.pre CLK/1000000-1
+.line table=0x2121              ; the two pulses of a bit: a short one is high when we look, a medium one still low
+.crc 1 1
+.time s = S
+.time m = M
+.time l = L
+.time look = (M+L)/4            ; a long pulse is still low, all others are high
+.timeout 1000
+.tag data 0
+.tag end 1
+.tag bad 2                      ; the parity of the last byte was wrong
+start:  sys frame line
+        jif roleA w
+hunt:   edge A d 0              ; short pulses, or a long one?
+h:      tick keep @look
+        jif x.d hunt
+        jmp lg
+w:      load A fifo wait
+        sys leno
+w1:     set l0 UNIT
+w2:     edge A d 0 @s/2
+        edge A d 1 @s/2 loop l0 w2
+        loop l1 w1
+        edge A d 0 @s/2
+next:   load A fifo wait rev
+lg:     edge A d 1 tmo keep @l/2 ; a long pulse: a mark
+        edge A d 0 tmo @l
+        jnot sel0 lm
+        drv A d 1 @s/2          ; long short: the end
+lm:     tick keep @((S+M)//4)
+        jif x.d eod
+        edge A d 1 tmo keep @m/2
+        edge A d 0 tmo @m       ; long medium: a byte
+        set crc CRCONES
+        set l0 8
+b:      bit A:d line=0 @s/2     ; first pulse
+        get A:d line=0 @((S+M)//4)
+        jif x.d b1
+        edge A d 1 tmo keep @m/2
+        edge A d 0 tmo @m
+        jmp b2
+b1:     edge A d 0 tmo @s
+b2:     bit A:d line=1 @s/2     ; second pulse
+        get A:d line=1 last fold @((S+M)//4)
+        jif x.d b3
+        edge A d 1 tmo keep @m/2
+        edge A d 0 tmo @m loop l0 b
+        jmp par
+b3:     edge A d 0 tmo @s loop l0 b
+par:    push r0 rev tag=data
+        bit A:d line=0 crc @s/2
+        get A:d line=0 crc @((S+M)//4)
+        jif x.d p1
+        edge A d 1 tmo keep @m/2
+        edge A d 0 tmo @m
+        jmp p2
+p1:     edge A d 0 tmo @s
+p2:     bit A:d line=1 crc @s/2
+        get A:d line=1 last crc fold @((S+M)//4)
+        jif x.d p3
+        edge A d 1 tmo keep @m/2
+        edge A d 0 tmo @m
+        jmp p4
+p3:     edge A d 0 tmo @s
+p4:     jif crcok p5
+        push imm=0 tag=bad
+p5:     jif roleA next
+        jmp h
+eod:    edge A d 0 tmo @s
+        push imm=0 tag=end
+        jnot roleA h
+        set l0 UNIT
+e:      edge A d 1 @s/2
+        edge A d 0 @s/2 loop l0 e
+        edge A d 1 @s/2
+        tick @l
+        tick @l
+        jmp start

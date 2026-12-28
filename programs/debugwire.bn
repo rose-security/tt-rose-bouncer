@@ -1,0 +1,97 @@
+; debugWIRE, the one-wire debug port on the reset pin of small AVR chips (ATtiny85, ATmega328P). A is the debugger, B the chip. Open drain with a pull-up.
+; Characters like a serial line: start bit, 8 bits (least significant first), stop bit. Bit time: 128 clocks of the chip at first (16 MHz: 125 kbaud).
+; BREAK (the wire is low for longer than a character), from either side: the chip then sends 0x55, and everybody takes the bit time from it. The program does all that.
+; A command has no length and no checksum, and how long an answer is depends on commands before it. So B's host has to know when to answer, and A's host when the answer is over.
+; Commands (all found out by measuring, not from the maker): F3 = signature, F0 = program counter (2 bytes each), 07 = reset, 06 = switch debugWIRE off, 30 = go, ...
+; A's queue: bytes, (1, 0) = BREAK. BAUD must not be higher than the real speed, or the BREAK is too short.
+; B's queue: for every answer first the number of bytes, then the bytes; (1, 0) = BREAK (breakpoint reached). B speaks when A has been silent for 3 bits, one answer after each command.
+; A listener cannot tell the two sides apart: it reports everything as "host".
+; Sources: https://en.wikipedia.org/wiki/DebugWIRE, https://sites.google.com/site/wayneholder/avrarduino-hardware-debugger-on-the-cheap,
+;   https://raw.githubusercontent.com/dcwbrown/dwire-debug/master/src/dwire/DwPort.c
+.name debugWIRE
+.param BAUD = 125000
+.pins d
+.od d
+.idle1 d
+.time two = CLK * 2 / BAUD      ; two bits
+.time quiet = CLK * 3 / BAUD
+.tag host 0
+.tag chip 1
+.tag break 2
+.tag speed 3                    ; length of two bits in clocks of this chip, high byte
+.tag speedlow 4
+        edge ANY d 1
+        set crc 1               ; the checksum register is a mark: 0 = the chip may speak
+start:  sys frame release
+poll:   jnot txne look
+        jif roleA sa
+        jnot crcok look
+        tick keep
+        jnot long@quiet look
+        load B fifo             ; the number of bytes
+        sys leno
+        jnot sel0 sb
+        load B imm=0 sel=1      ; BREAK
+        jmp fb
+look:   jnot x.d low
+        jnot y.d fb             ; (the middle) the chip's side is low
+        jmp poll
+low:    jif roleA fb            ; it was not me
+        jmp fa
+; ---- a character from A
+sa:     load A fifo rev
+fa:     edge A d 0 @two/2
+        set crc 0
+        set l0 8
+a:      tick @two/2
+        bit A:d
+        get A:d @two/4
+        loop l0 a
+        push r0 tag=host rev
+        tick @two/2
+        jnot roleA a1
+        jif sel0 a2             ; BREAK: stay low
+a1:     drv A d 1
+a2:     tick keep @two/4
+        jif x.d start
+        push imm=0 tag=break
+        edge A d 1 @two
+; ---- the chip answers a BREAK with 0x55
+sync:   tick @two/4
+        jnot roleB s1
+        set l0 16
+s0:     tick @two/2 loop l0 s0
+s1:     edge B d 0
+        set l0 4
+s:      edge B d 1 keep @two/2
+        edge B d 0 @two
+        sys learn
+        loop l0 s
+        push tch tag=speed
+        push tc tag=speedlow
+        edge B d 1 @two/2
+        tick keep @two/4
+        set crc 1
+        jmp start
+; ---- a character from B
+sb:     load B fifo wait rev
+fb:     edge B d 0 @two/2
+        set l0 8
+b:      tick @two/2
+        bit B:d
+        get B:d @two/4
+        loop l0 b
+        push r1 tag=chip rev
+        tick @two/2
+        jnot roleB b1
+        jif sel0 b2
+b1:     drv B d 1
+b2:     tick keep @two/4
+        jnot x.d bb
+        jnot roleB start
+        loop l1 sb
+        set crc 1               ; the answer is complete
+        jmp start
+bb:     push imm=0 tag=break
+        edge B d 1 @two
+        jmp sync

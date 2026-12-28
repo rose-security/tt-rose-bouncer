@@ -1,0 +1,68 @@
+; Oregon Scientific 2.1 weather sensors (433.92 MHz on-off keying). Baseband: the digital signal before the transmitter or after the receiver, 1 = carrier on, rests low.
+; 1024 Manchester bits per second, 1 = on then off. Every data bit is sent twice, first inverted: 1 = off on on off, 0 = on off off on. Here this is one bit of four pieces.
+; Message: 16 ones, sync 0 1 0 1, then nibbles, lowest bit first: 4 sensor code, channel, 2 rolling code, flags, data (decimal, lowest digit first),
+; 2 checksum (low nibble first), usually 2 more nibbles without a known meaning. A sensor sends every message twice, some with 10.9 ms between.
+; The checksum is the sum of all nibbles before it. The chip cannot add: the host makes it and checks it. The chip checks the form of every bit.
+; Real sensors end every pulse about 93 us early. This program sends pulses of full length.
+; Source: "Oregon Scientific RF Protocol Description", June 2011, https://wmrx00.sourceforge.net/Arduino/OregonScientific-RF-Protocols.pdf (collected by users, not by the maker)
+; A's queue: one item per nibble (0 to 15), the last one of a message with kind 1. Reports hold the nibble * 16. B's queue: nothing, B is the weather station.
+.name Oregon Scientific 2.1
+.param RATE = 1024              ; Manchester bits per second
+.pins d
+.pre CLK/4000000-1              ; quarters of a microsecond
+.line table=0x6969
+.time h2 = 4000000 / RATE       ; two half bits
+.time thr = 3000000 / RATE      ; between one half bit and two
+.time gap = 44000000 / RATE
+.tag nibble 0
+.tag end 1                      ; no signal any more: the message is over
+start:  sys frame line untrack
+        jnot roleA hunt
+w:      jnot txne w
+        tick @gap
+        set l0 16
+p:      edge A d 1 @h2          ; off on on off, 16 times
+        edge A d 0 @h2 loop l0 p
+        tick @h2/2
+        jmp go
+hunt:   set l0 12               ; the ones look like long pulses
+h:      edge A d 0
+        edge A d 1
+        jnot long@thr hunt
+        loop l0 h
+x:      edge A d 0
+        edge A d 1
+        jif long@thr x        ; the first short pause: the first 0 of the sync starts now
+go:     load A imm=0x50
+        set l1 1                ; 1: this nibble is the sync
+nib:    sys clr0
+        set l0 4
+b:      bit A:d line=0
+        get A:d line=0 @h2/4
+        sys track=d             ; there is always an edge after the first and after the third piece. It sets the receivers' timers right
+        tick @h2/2
+        bit A:d line=1
+        get A:d line=1 @h2/4
+        sys untrack
+        tick @h2/2
+        bit A:d line=2
+        get A:d line=2 @h2/4
+        sys track=d
+        tick @h2/2
+        bit A:d line=3
+        get A:d line=3 last @h2/4
+        sys untrack
+        jif lerr end            ; silence, or noise
+        tick @h2/2 loop l0 b
+        jlast l1 sync
+        push r0 rev tag=nibble
+        jif sel0 end
+        load A fifo wait rev
+        jmp nib
+sync:   jrn r0 15 5 start
+        set l1 2
+        load A fifo wait rev
+        jmp nib
+end:    edge A d 0
+        push imm=0 tag=end
+        jmp start

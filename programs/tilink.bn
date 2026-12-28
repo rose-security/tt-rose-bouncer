@@ -1,0 +1,76 @@
+; Link cable between graphing calculators, or calculator and computer (2.5 mm plug): two open-drain wires, both rest high. No clock: every step waits for the other side.
+; A bit: the sender pulls one wire low (red = 0, white = 1), the receiver pulls the other one low ("got it"), the sender lets go, the receiver lets go. Least significant bit first.
+; Either side may send, and the wires do not say where a byte ends or a packet begins. So both sides have to start together, and must not talk at the same time.
+; A packet: machine, command, length (2 bytes), and for some commands data and a sum of the data (2 bytes, low byte first). The hosts make the packets and the sum.
+; A is the side that starts. A's queue: its bytes. A's host waits for the answer before it sends more.
+; B's queue: its bytes, the last one of an answer as (1, byte). B speaks when A has been silent for 3 bit times, one answer (one packet or more) at a time.
+; A listener cannot tell the two sides apart: it reports everything as "left".
+; Not here: the error signal (both wires low), and the time limit of 2 s for a bit. If the other side stops, the host has to start the core again.
+; Sources: https://merthsoft.com/linkguide/hardware.html (wires, steps, speed), https://www.ticalc.org/pub/text/calcinfo/ti86prot.txt (packets)
+.name TI link
+.param STEP = 11                ; us for each step, 5 steps per bit: 18 kbit/s, like the older calculators
+.pins red white
+.od red white
+.idle1 red white
+.time t = CLK * STEP / 1000000
+.time quiet = CLK * STEP * 15 / 1000000
+.tag left 0
+.tag right 1
+        edge ANY red 1
+        edge ANY white 1
+        set crc 1               ; the checksum register is a mark: 0 = B may speak
+start:  sys frame release
+        set l0 8
+poll:   jnot txne look
+        jif roleA fa
+        jnot crcok look
+        tick keep
+        jif long@quiet fb
+look:   jnot x.red low
+        jnot x.white low
+        jnot y.red fb           ; (the middle) B's side is low
+        jnot y.white fb
+        jmp poll
+low:    jif roleA fb            ; it was not me
+; ---- a byte from A
+fa:     load A fifo rev
+        set crc 0
+a:      bit A:red diff @t       ; one of the two wires goes low
+a1:     jnot x.red a2
+        jif x.white a1
+a2:     sys event
+        get A:red
+        jr r0 1 1 a3
+        edge B white 0 @t
+        edge A red 1 @t
+        edge B white 1 @t
+        jmp a4
+a3:     edge B red 0 @t
+        edge A white 1 @t
+        edge B red 1 @t
+a4:     tick @t
+        loop l0 a
+        push r0 tag=left rev
+        jmp start
+; ---- a byte from B
+fb:     load B fifo rev
+b:      bit B:red diff @t
+b1:     jnot x.red b2
+        jif x.white b1
+b2:     sys event
+        get B:red
+        jr r1 1 1 b3
+        edge A white 0 @t
+        edge B red 1 @t
+        edge A white 1 @t
+        jmp b4
+b3:     edge A red 0 @t
+        edge B white 1 @t
+        edge A red 1 @t
+b4:     tick @t
+        loop l0 b
+        push r1 tag=right rev
+        jnot roleB start
+        jnot sel0 start
+        set crc 1               ; the answer is complete
+        jmp start

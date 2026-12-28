@@ -1,0 +1,74 @@
+; MSX home computers: programs on an audio cassette, 1200 or 2400 baud. A records, B plays back. One wire behind a comparator, at rest high.
+; At 1200 baud: 0 = one cycle of 1200 Hz, 1 = two cycles of 2400 Hz. At 2400 baud everything is twice as fast.
+; A byte: a 0 as start bit, 8 bits, lowest first, two 1 as stop bits. In front of every part of a file: a header, a long tone of the 1.
+; The receiver measures one cycle of the header and so finds the speed: 1200 or 2400 baud, and a tape that runs too fast or too slow.
+; Here every cycle starts with the low half. The handbook does not say which half comes first: if nothing is heard, turn the signal round.
+; Source: https://konamiman.github.io/MSX2-Technical-Handbook/md/Chapter5a.html (section 2, cassette interface)
+; A's queue: (2, n) = header of n * 80 cycles at 1200 baud (n = 200: long, 6.7 s, a new file; n = 50: short), then bytes, then (1, 0) = the tone stops.
+; Header is reported when the speed is known, end after 0.8 ms without a tone. The host makes what is in the file (names, addresses).
+.name MSX cassette
+.param BAUD = 1200              ; only A needs it
+.param UNIT = 80*BAUD//1200     ; cycles per step of the header
+.pins d
+.idle1 d
+.time c = CLK/BAUD/2            ; one of the two cycles of a 1. The receiver measures it
+.time gap = CLK/1250
+.timeout CLK/1250
+.tag data 0
+.tag end 1
+.tag header 2
+        jnot tmo start          ; address 0 is also where a timeout lands
+        push imm=0 tag=end
+start:  sys frame
+        jif roleA w
+        edge A d 0              ; the tone begins
+        set l0 32               ; the first cycles are not steady yet
+r:      edge A d 1 tmo
+        edge A d 0 tmo loop l0 r
+        edge A d 1 tmo keep
+        edge A d 0 tmo
+        sys learn               ; c := the length of this cycle
+        push imm=0 tag=header
+        jmp mr
+w:      load A fifo wait
+        sys leno
+h1:     set l0 UNIT
+h2:     edge A d 0 @c/2
+        edge A d 1 @c/2 loop l0 h2
+        loop l1 h1
+        push imm=0 tag=header
+m:      edge A d 0 tmo @c/2     ; one more cycle of the 1, or a start bit
+m1:     jnot roleA mr
+        jif txne next
+        edge A d 1 @c/2
+        jmp m
+next:   load A fifo rev
+        jif sel0 stop
+        tick @c/2
+        jmp go
+mr:     tick @c/2
+        get A:d @c/4
+        jr r0 1 1 m
+go:     set l0 9                ; the start bit and 8 bits
+z:      edge A d 1 tmo @c/2     ; a 0: the second half of the slow cycle
+        edge A d 0 tmo @c       ; the next bit begins
+        loop l0 b
+        jmp done
+b:      tick @c/2
+        bit A:d                 ; the first cycle of a 1 is half over
+        get A:d @c/4
+        jr r0 1 0 z
+        edge A d 0 tmo @c/2     ; a 1: one more cycle
+        edge A d 1 tmo @c/2
+        edge A d 0 tmo @c/2     ; the next bit begins
+        loop l0 b
+done:   push r0 rev tag=data
+        set l1 4                ; two stop bits
+t:      edge A d 1 tmo @c/2
+        edge A d 0 tmo @c/2 loop l1 t
+        jmp m1
+stop:   edge A d 1 @c/2
+        push imm=0 tag=end
+        tick @gap
+        tick @gap
+        jmp start

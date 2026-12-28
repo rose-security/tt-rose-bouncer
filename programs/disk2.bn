@@ -1,0 +1,159 @@
+; Apple II floppy disks (Disk II, 16 sectors): group code on the read line of the drive. A is the drive (or the side that writes), B listens. At rest high.
+; A bit is 4 us long: a 1 is a short low pulse (a change of the magnetic field), a 0 is no pulse. There are never more than two 0 in a row. No clock, no start
+; bit: every byte on the disk begins with a 1, highest bit first, and the reader waits for it. A self-sync byte is FF with two more 0 behind it, 40 us.
+; After five of them every reader has found the start of a byte.
+; Address field: D5 AA 96, then volume, track, sector and checksum, two bytes each: 1 b7 1 b5 1 b3 1 b1 and 1 b6 1 b4 1 b2 1 b0, then DE AA EB.
+; Data field: D5 AA AD, 342 bytes and a checksum in the 6-and-2 code, DE AA EB.
+; The program makes the pulses, the sync bytes, D5 AA in front and DE AA EB behind, and it makes and checks the checksum of the address field. A track has
+; no holes: as long as the host has nothing to send, the sync bytes go on.
+; The host does the 6-and-2 code with its checksum, and puts volume, track and sector into two bytes each.
+; Receivers report every byte behind D5 AA as it is on the disk. They follow every pulse: the disk may turn 10 % too fast or too slow.
+; Sources: Beneath Apple DOS, chapter 3 (https://git.applefritter.com/Apple-2-SW/beneath-apple-dos, ch03.txt), pulses: https://applesaucefdc.com/woz/reference2/
+; A's queue: (1, n) = n self-sync bytes or more. Then per field: 0x96 and 6 bytes, or 0xAD and 343 bytes, and (1, n) = the end, and n self-sync bytes.
+; The host has to keep up inside a field: 32 us per byte.
+.name Apple Disk II
+.param PULSE = round(CLK/1000000)
+.param G = 16                   ; clocks: time for the instructions between two bytes, so that all pulses come on time
+.pins d
+.idle1 d
+.line table=0x0F0F              ; a 1 is low
+.crc 16 0x0001                  ; x16 + 1: the XOR of all pairs of bytes. That is the checksum in its coded form
+.time c = CLK/250000            ; a bit: 4 us
+.time half = CLK/500000
+.tag field 0                    ; the third byte: 96 = address, AD = data
+.tag data 1
+.tag sum 2                      ; checksum of an address field: 1 = right
+start:  sys frame clr0 clr1 untrack
+        jnot roleA rx
+        drv A d 1
+w:      jnot txne w             ; the disk does not turn yet
+        sys event
+item:   load A fifo
+        jnot sel0 f
+        sys leno
+y:      load A imm=0xFF         ; self-sync bytes
+        set l0 8
+y1:     bit A:d line @G
+        get A:d line last
+        drv A d 1 @(G+PULSE)
+        tick @c loop l0 y1
+        tick @c
+        tick @c
+        loop l1 y
+        jif txne item
+        set l1 1
+        jmp y
+f:                              ; a field: D5 AA = 1 101010 1 10101010 (the third byte is already loaded)
+        drv A d 0 @G
+        drv A d 1 @(G+PULSE)
+        tick @c
+        set l0 3
+q1:     drv A d 0 @G
+        drv A d 1 @(G+PULSE)
+        tick @c
+        tick @c loop l0 q1
+        drv A d 0 @G
+        drv A d 1 @(G+PULSE)
+        tick @c
+        set l0 4
+q2:     drv A d 0 @G
+        drv A d 1 @(G+PULSE)
+        tick @c
+        tick @c loop l0 q2
+        set l0 8
+p3:     bit A:d line @G
+        get A:d line last
+        drv A d 1 @(G+PULSE)
+        tick @c loop l0 p3
+        push r0 tag=field
+        sys clr1
+        set crc 0
+        jr r0 0xFF 0xAD n
+        get B:d                 ; r1: 1 = address field
+n:      load A fifo wait
+by:     set l0 8
+b:      bit A:d line @G
+        get A:d line last fold
+        drv A d 1 @(G+PULSE)
+        tick @c loop l0 b
+        push r0 tag=data
+        load A fifo wait
+        jnot sel0 by
+        sys leno                ; for the sync bytes behind this field
+        jr r1 1 0 ep
+        set l0 16
+c:      bit A:d line crc @G
+        get A:d line crc last fold
+        drv A d 1 @(G+PULSE)
+        tick @c loop l0 c
+        push r0h tag=data
+        push r0 tag=data
+        push imm=1 tag=sum
+ep:
+        load A imm=0xDE
+        set l0 8
+e1:     bit A:d line @G
+        get A:d line last
+        drv A d 1 @(G+PULSE)
+        tick @c loop l0 e1
+        push r0 tag=data
+        load A imm=0xAA
+        set l0 8
+e2:     bit A:d line @G
+        get A:d line last
+        drv A d 1 @(G+PULSE)
+        tick @c loop l0 e2
+        push r0 tag=data
+        load A imm=0xEB
+        set l0 8
+e3:     bit A:d line @G
+        get A:d line last
+        drv A d 1 @(G+PULSE)
+        tick @c loop l0 e3
+        push r0 tag=data
+        jmp y
+
+; ---- receivers. r1 says where we are: 0 = before D5, 1 = AA comes, 3 = the third byte comes, 7 = address, 15 = data, 31 = last part
+rx:     edge A d 0
+        jmp r0
+r:      sys track=d             ; a pulse ends the tick early and sets the timer right
+        tick @c
+        sys untrack
+        get A:d line last fold
+        jif x.d r1
+r0:     edge A d 1 keep
+        tick @half              ; T = 0 is now the middle between two bits
+r1:     jr r0 0x80 0x80 got     ; a byte begins with a 1
+        jmp r
+got:    jr r1 4 4 fld
+        jr r1 2 2 third
+        jr r0 0xFF 0xD5 d5      ; this byte never comes inside a field
+        jr r1 1 0 no
+        jrn r0 0xFF 0xAA no
+next:   get B:d                 ; the wire is high now: one more 1 in r1
+        sys clr0
+        jmp r
+d5:     sys clr1
+        jmp next
+no:     sys clr0 clr1
+        jmp r
+third:  set crc 0
+        set l1 8
+        jr r0 0xFF 0x96 adr
+        jrn r0 0xFF 0xAD no
+        set l1 90               ; 346 bytes: 90 and 256
+        get B:d
+adr:    push r0 tag=field
+        jmp next
+fld:    push r0 tag=data
+        sys clr0
+        loop l1 r
+        jr r1 0x10 0x10 no      ; the field is over
+        jr r1 8 8 next          ; data: 256 more
+        jif crcok ok
+        push imm=0 tag=sum
+        jmp last
+ok:     push imm=1 tag=sum
+last:   set l1 3
+        get B:d
+        jmp next

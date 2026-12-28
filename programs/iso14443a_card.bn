@@ -1,0 +1,163 @@
+; ISO 14443 A (13.56 MHz cards), 106 kbit/s, question and answer. Baseband: the digital signal before the transmitter or after the receiver.
+; r, reader to card: the field, high = on. Modified Miller code, the same as in iso14443a.bn: 1 = pause in the third quarter of a bit, 0 = pause in the first quarter, but not after a 1.
+; s, card to reader: the load modulation. It rests low. A bit is 128 carrier periods (9.44 us). 1 = four periods of the 847.5 kHz subcarrier (carrier / 16) in the first half,
+; 0 = the same in the second half. The answer starts with a 1. It ends with a bit without subcarrier.
+; Both ways: bytes lowest bit first, each with odd parity. The chip makes and checks the parity. CRC_A is up to the host.
+; The card answers 1236 carrier periods after the reader's last pause if the last bit was a 1, 1172 if it was a 0. That is the same place in the bit grid.
+; The subcarrier runs through from bit to bit. At 60 MHz a bit is 566.37 clocks: 3 of 8 bits get 567 clocks, the others 566, so every edge is at most one clock from its place.
+; With another chip clock every bit has the same whole number of clocks, up to half a clock too long or too short.
+; Limit: a real card counts the periods of the reader's carrier. This chip has a clock of its own, so it needs a crystal.
+; Not here: the 4-bit answers (ACK, NAK) of some cards, and collisions of two cards inside a bit.
+; Sources: Rohde & Schwarz 1MA113, chapter 2 and figure 15; NXP MF1S50yyX/V1 data sheet, figure 11 (n = 9); https://github.com/RfidResearchGroup/proxmark3 (armsrc/iso14443a.c)
+; A's queue: a short frame (REQA, WUPA) is one item with kind 1. Other frames: the bytes, then (1, 0). B's queue: the bytes of an answer, then (1, 0). An empty queue: no card.
+.name ISO 14443A card
+.param CARRIER = 13560000
+.param WAIT = 200               ; us, how long the reader waits for an answer
+.param E1 = round(CLK*8/CARRIER)        ; the 7 edges of the subcarrier after the first one, in clocks (half a period is 35.4 clocks at 60 MHz)
+.param E2 = round(CLK*16/CARRIER)
+.param E3 = round(CLK*24/CARRIER)
+.param E4 = round(CLK*32/CARRIER)
+.param E5 = round(CLK*40/CARRIER)
+.param E6 = round(CLK*48/CARRIER)
+.param E7 = round(CLK*56/CARRIER)
+.param DR = 19                  ; from the middle of the work between two bits (below: tick @E1-DR) to the start of a bit
+.pins r s
+.idle1 r
+.line table=0xBFBE
+.crc 1 1
+.time bt = CLK*128/CARRIER
+.time u = CLK*96/CARRIER
+.time v = CLK*48/CARRIER
+.time gap = CLK*1172/CARRIER
+.timeout CLK/1000000*WAIT
+.tag data 0                     ; from the reader
+.tag short 1                    ; the byte before this was a short frame
+.tag end 2
+.tag parity 3                   ; wrong parity
+.tag card 4                     ; from the card
+.tag cardend 5
+.tag none 6                     ; no answer
+        jnot tmo start
+        jlast l1 no
+        push imm=0 tag=cardend
+        jmp z
+no:     push imm=0 tag=none
+z:      jnot roleA start
+        tick @gap
+start:  sys frame line
+        load B imm=0            ; (forgets kind 1)
+        edge B s 0
+        set k1 CLK*96/CARRIER
+        set k2 CLK*48/CARRIER
+        load A fifo wait rev
+        edge A r 0 @bt          ; start
+        edge A r 1 @bt/4
+        tick @u
+by:     set l0 8
+        set crc 0x80000000      ; odd parity
+b:      bit A:r line=0
+        get A:r line=0 @bt/8
+        jif x.r b1
+        edge A r 1 @bt/4        ; the end of a pause sets the timers right
+        jmp b2
+b1:     tick @bt/4
+b2:     get A:r line=1 @bt/8
+        bit A:r line=2 @bt/4
+        get A:r line=2 @v
+        jif x.r b3
+        edge A r 1 @bt/2
+        jmp b4
+b3:     tick @bt/2
+b4:     get A:r line=3 last fold @bt/8
+        tick @bt/4
+        jif lerr end
+        loop l0 b
+        push r0 tag=data rev
+        jif sel0 as
+        bit A:r line=0 crc
+        get A:r line=0 crc @bt/8
+        jif x.r c1
+        edge A r 1 @bt/4
+        jmp c2
+c1:     tick @bt/4
+c2:     get A:r line=1 crc @bt/8
+        bit A:r line=2 crc @bt/4
+        get A:r line=2 crc @v
+        jif x.r c3
+        edge A r 1 @bt/2
+        jmp c4
+c3:     tick @bt/2
+c4:     get A:r line=3 last crc fold @bt/8
+        tick @bt/4
+        jif lerr short
+        jif crcok ok
+        push imm=0 tag=parity
+ok:     load A fifo wait rev
+        jnot sel0 by
+        load A imm=0            ; A: the 0 at the end, then no pauses
+        bit A:r line=0
+        drv A r 1 @bt/4
+        tick @bt
+        tick @bt
+end:    push imm=0 tag=end
+        jmp ans
+as:     tick @bt
+short:  push imm=0 tag=short
+
+ans:    tick @bt                ; three bits after the last data bit. The card starts 1332 carrier periods after the start of the last data bit
+        set k1 CLK*820/CARRIER
+        set k2 CLK*64/CARRIER+DR
+        set tmo CLK/1000000*WAIT
+        load A imm=0            ; (forgets kind 1)
+        sys clr0                ; r0 counts the bits of the answer now, see te
+        set l1 1                ; 1: nothing heard yet
+        edge B s 1 rdy tmo @u   ; the 1 at the start
+        set tmo CLK*96/CARRIER
+        set l1 2
+        load B fifo wait rev
+        set crc 0x80000000
+        set l0 10               ; the start, 8 bits, parity
+        get B:s crc             ; s is high: a 1
+        edge B s 0 @E1
+        jmp tr
+cby:    set l0 9
+        set crc 0x80000000
+cb:     jlast l0 pb             ; T = 0 is DR clocks before the bit
+        bit B:s @DR             ; a 1 starts its subcarrier here
+        jmp g
+pb:     push r1 tag=card rev
+        bit B:s crc @DR
+g:      get B:s fold @DR+E1//2
+        jr r1 1 0 zero
+        edge B s 0 @DR+E1
+        jmp tr
+zero:   edge B s 1 tmo @v       ; a 0 here. Nothing at all: the end
+        edge B s 0 @E1
+tr:     edge B s 1 @E2-E1       ; the rest of the four periods
+        edge B s 0 @E3-E2
+        edge B s 1 @E4-E3
+        edge B s 0 @E5-E4
+        edge B s 1 @E6-E5
+        edge B s 0 @E7-E6
+        jr r1 1 0 te
+        tick @bt/2              ; a 1: the second half is quiet
+te:     get A:r crc             ; r is high: one more 1 in r0
+.if CLK == 60000000
+        jr r0 0xFF 0x03 lg      ; bits 2, 4 and 7 of 8 are one clock longer
+        jr r0 0xFF 0x0F lg
+        jr r0 0xFF 0x7F lg
+        jrn r0 0xFF 0xFF sh
+        sys clr0
+        jmp sh
+lg:     tick @E1-DR+1
+        jmp nx
+.endif
+sh:     tick @E1-DR
+nx:     loop l0 cb
+        jif crcok cok
+        push imm=1 tag=parity
+cok:    load B fifo wait rev
+        jnot sel0 cby
+        tick @bt                ; B: a bit without subcarrier
+        push imm=0 tag=cardend
+        jmp start
