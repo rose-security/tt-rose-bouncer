@@ -1,5 +1,5 @@
 {
-  "//": "Bouncer. Power stripes over the SRAMs: Tiny Tapeout's own CMOS5L SRAM example. SRAM positions, LAYERS_RC values and several repair settings follow as5161/tt-polyglot (Apache-2.0), which credits josusanmartin/wirelingo and kdp1965/PRISM.",
+  "//": "Bouncer. Power stripes over the SRAMs: Tiny Tapeout's own CMOS5L SRAM example. SRAM positions, LAYERS_RC values and several repair settings follow other public entries of the contest (Apache-2.0).",
   "meta": {
     "flow": "Classic",
     "substituting_steps": {
