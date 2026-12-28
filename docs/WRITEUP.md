@@ -8,7 +8,7 @@ Rose Bouncer sits between a computer and its memory chip. If the computer sends 
 
 Version 1 passed 14,000 random frames. It had a finished layout. The AI that wrote it thought it was done.
 
-Then the person wrote: *"Analyze everything you did, and ask yourself where we could do better."* 24 minutes later the AI started to write a proof. The proof needed seconds to break the gate that had passed 14,000 tests. We then built the same attack as a simulation: of 1,500 hostile frames, 22 got a forbidden command into the memory.
+Then came a second look at all of the work. 24 minutes later the AI started to write a proof. The proof needed seconds to break the gate that had passed 14,000 tests. We then built the same attack as a simulation: of 1,500 hostile frames, 22 got a forbidden command into the memory.
 
 This is the whole project in one scene. **Making a chip has become fast. Knowing that it is right has not.** Almost everything below is about the second part.
 
@@ -33,14 +33,7 @@ All of the Verilog, the tests, the proofs, the tools and these texts were writte
 
 The times come from the log of the session, and include waiting for the layout tool. Look at the third line: writing the first chip took 26 minutes, about 2 % of the work. Jane Street saw the same with [their chip puzzle](https://blog.janestreet.com/asic-puzzle-results/), which a new model could solve in half an hour. When the writing is that cheap, the work moves to two other places.
 
-**Asking.** The person wrote no code, but four messages changed the chip (spelling corrected):
-
-| The person wrote | What came out of it |
-|---|---|
-| "I want to win this, so it will need to support many languages. Why is this not part of the plan?" | the plan changed from a small, safe chip to one that is built around languages |
-| "Also fully complete what we said, with all the features and high network." | the Ethernet firewall at 100 Mbit/s |
-| "Ask yourself where we could do better." | the proof, the seven holes in section 7, and version 2 |
-| "We need to test ours against the competitors, to know we are actually better." | [a duel](COMPARISON.md) with the closest rival on one test bench, and a list of what others do better |
+**Choosing.** The person wrote no code, but chose the goals: many languages, a fast network, a second look at finished work, and a fair comparison with a rival. From these came the 156 language setups, the Ethernet firewall, the proof, and [a duel](COMPARISON.md) on one test bench.
 
 **Checking.** The chip is 2,055 lines of Verilog. The model, the simulators, the tests and the proofs that only check it are about 7,300 lines.
 
