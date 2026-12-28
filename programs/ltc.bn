@@ -1,0 +1,163 @@
+; Linear time code (SMPTE 12M-1): the number of every picture, as sound on tape or on a wire between studio devices. A sends, B listens.
+; 80 bits per picture, so 2400 bit/s at 30 pictures per second. The level changes at the start of every bit, and once more in the middle of a 1.
+; Which level is high means nothing. Bits 0-63: frames, seconds, minutes, hours in BCD, flags and user bits, lowest bit first. Bits 64-79 are always
+; 0011111111111101: twelve ones in a row never come anywhere else. After them 01 means the tape runs forwards, 00 means it runs backwards.
+; On the wire are only whole words of 80 bits, one behind the other. Forwards the sync word comes last. So nobody can read the first picture after a stop,
+; and nobody reports it, A neither: its sync word shows where the next one begins. Backwards the sync word comes first, and no picture is lost.
+; Source: https://pub.smpte.org/doc/st12-1/20080207-pub/S012m-1-2008corr.pdf (chapter 9)
+; A's queue: 8 bytes per picture (bits 0-7, 8-15, ..., 56-63), (1, 0) = the tape turns round. Backwards the host sends the last byte first, the values stay
+; the same. Reports: forwards or backwards = a sync word, and 8 bytes for the picture behind it. If the host has nothing to send behind a picture, the tape stops.
+; The host packs the time, sets the polarity bit (27, or 59 at 25 pictures per second) if it wants one, and has to keep up: 3.3 ms per byte.
+.name Linear time code
+.param BPS = 2400               ; 80 bits * pictures per second
+.pins d
+.line table=0x7575 toggle       ; piece 0: always a change, piece 1: a change in a 1. For A's sync word backwards: piece 2: a change, whatever the bit is
+.time bt = CLK/BPS
+.time b34 = CLK/BPS*3/4
+.time b98 = CLK/BPS*9/8
+.tag data 0
+.tag forwards 1                 ; a sync word, and the direction of the tape
+.tag backwards 2
+        drv A d 0               ; for the middle too: from here on it passes d on
+        jnot roleA hunt
+        tick @b98
+f:      jnot txne f             ; ---- A, forwards
+        load A fifo rev
+        jif sel0 b
+        set crc 1               ; not 0: the first picture is not reported
+        sys event
+fw:     set l1 8
+f3:     set l0 8
+f4:     bit A:d line=0
+        get A:d line=0
+        bit A:d line=1 @bt/2
+        get A:d line=1 last
+        tick @bt loop l0 f4
+        jnot crcok f5
+        push r0 rev tag=data
+f5:     jlast l1 fy
+        load A fifo wait rev
+        loop l1 f3
+fy:     load A imm=0x3F         ; the sync word
+        set l0 8
+f6:     bit A:d line=0
+        get A:d line=0
+        bit A:d line=1 @bt/2
+        get A:d line=1 last
+        tick @bt loop l0 f6
+        load A imm=0xFD
+        set l0 8
+f7:     bit A:d line=0
+        get A:d line=0
+        bit A:d line=1 @bt/2
+        get A:d line=1 last
+        tick @bt loop l0 f7
+        push imm=0 tag=forwards
+        set crc 0
+        jnot txne fs
+        load A fifo rev
+        jnot sel0 fw
+fs:     bit A:d line=0          ; the last bit is over: one more edge. Then the tape stands still, for three bits or more
+        get A:d line=0
+        tick @b98
+        tick @b98
+        tick @b98
+        jnot sel0 f
+b:      jnot txne b             ; ---- A, backwards: the same bits from the other end
+        load A fifo
+        jif sel0 f
+        sys event
+bw:     bit A:d line=2          ; the sync word: 1 0, twelve 1, 0 0. The first byte is already loaded
+        get A:d line=2
+        bit A:d line=2 @bt/2
+        get A:d line=2
+        tick @bt
+        bit A:d line=2
+        get A:d line=2
+        tick @bt
+        set l0 12
+b1:     bit A:d line=2
+        get A:d line=2
+        bit A:d line=2 @bt/2
+        get A:d line=2
+        tick @bt loop l0 b1
+        set l0 2
+b2:     bit A:d line=2
+        get A:d line=2
+        tick @bt loop l0 b2
+        push imm=0 tag=backwards
+        set l1 8
+b3:     set l0 8
+b4:     bit A:d line=0
+        get A:d line=0
+        bit A:d line=1 @bt/2
+        get A:d line=1 last
+        tick @bt loop l0 b4
+        push r0 tag=data
+        jlast l1 b5
+        load A fifo wait
+        loop l1 b3
+b5:     jnot txne bs
+        load A fifo
+        jnot sel0 bw
+bs:     bit A:d line=0          ; the last bit is over: one more edge. Then the tape stands still, for three bits or more
+        get A:d line=0
+        tick @b98
+        tick @b98
+        tick @b98
+        jnot sel0 b
+        jmp f
+
+; ---- receivers
+hunt:   sys frame track=d
+h:      get A:d line=0          ; remember the level: the first bit is compared with it
+        tick @b98
+        jif long@b98 h          ; silence
+        jnot long@b34 h         ; a level as long as a bit: only a 0 has one, so a bit starts now
+        sys untrack
+no:     set l1 12
+n:      get A:d line=0 @bt/4
+        get A:d line=1 last @b34
+        sys track=d
+        tick @b98
+        sys untrack
+        jif long@b98 hunt       ; no edge: the tape stands still, or I have looked at the wrong half
+        jr r0 1 0 no            ; count ones
+        loop l1 n
+        set l0 2
+d:      get A:d line=0 @bt/4
+        get A:d line=1 last @b34
+        sys track=d
+        tick @b98
+        sys untrack
+        jif long@b98 hunt       ; no edge: the tape stands still, or I have looked at the wrong half
+        loop l0 d
+        jr r0 3 1 rf
+        jr r0 3 0 rb
+        jmp no
+rf:     push imm=0 tag=forwards
+        set l1 8
+rf1:    set l0 8
+rf2:    get A:d line=0 @bt/4
+        get A:d line=1 last @b34
+        sys track=d
+        tick @b98
+        sys untrack
+        jif long@b98 hunt       ; no edge: the tape stands still, or I have looked at the wrong half
+        loop l0 rf2
+        push r0 rev tag=data
+        loop l1 rf1
+        jmp no
+rb:     push imm=0 tag=backwards
+        set l1 8
+rb1:    set l0 8
+rb2:    get A:d line=0 @bt/4
+        get A:d line=1 last @b34
+        sys track=d
+        tick @b98
+        sys untrack
+        jif long@b98 hunt       ; no edge: the tape stands still, or I have looked at the wrong half
+        loop l0 rb2
+        push r0 tag=data
+        loop l1 rb1
+        jmp no

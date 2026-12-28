@@ -1,0 +1,91 @@
+; Mode S replies and ADS-B (aircraft transponders, 1090 MHz). Baseband: the digital signal before the transmitter or after the receiver, 1 = carrier on, rests low.
+; 1 Mbit/s pulse position: a bit is 1 us. 1 = pulse in the first half, 0 = pulse in the second half. Highest bit first.
+; Preamble: four pulses of 0.5 us at 0, 1, 3.5 and 4.5 us. The data starts at 8 us: 112 bits if the first bit is 1 (downlink format 16 and more), else 56 bits.
+; The last 24 bits are the parity: the remainder of the division by 1FFF409, start value 0. The chip makes and checks it.
+; This is right for the formats 11 (interrogator code 0), 17 and 18. In other replies the parity is XORed with the aircraft's address:
+; receivers then report "ok 0", and the host finds the address by XOR of the reported parity and its own. To send such replies, take ADDRESS = 1: then the host makes the parity.
+; Sources: https://mode-s.org/1090mhz/content/ads-b/8-error-control.html and .../introduction.html, https://github.com/antirez/dump1090 (dump1090.c, times of the pulses);
+; address parity: https://mode-s.org/1090mhz/content/mode-s/1-basics.html
+; A's queue: 11 bytes for a long reply, 4 for a short one, without the parity (ADDRESS = 1: and 3 bytes of parity). B's queue: nothing, B is a receiver.
+.name Mode S / ADS-B
+.param H = CLK/2000000          ; half a bit
+.param ADDRESS = 0              ; 1: the parity comes from the host
+.pins p
+.line table=0x1212              ; 1 = high low, 0 = low high
+.crc 24 0xFFF409
+.time gap = CLK/100000          ; 10 us between two replies
+.timeout H*5
+.tag data 0
+.tag parity 1
+.tag ok 2                       ; 1 = the parity is right
+.tag bad 3                      ; a bit without a pulse, or with two
+start:  sys frame line untrack
+        edge A p 0
+        load A fifo wait
+        edge A p 1 @gap
+        edge A p 0 @H
+        edge A p 1 tmo @H
+        edge A p 0 tmo @H
+        edge A p 1 tmo @H*4
+        jnot long@H*3 start     ; so long a pause is only in the preamble
+        edge A p 0 tmo @H
+        edge A p 1 tmo @H
+        edge A p 0 tmo @H
+        tick @H*5
+        set crc 0
+        set l0 8
+f:      bit A:p line=0 @H+1     ; T = 0 is the middle of the bit before
+        get A:p line=0 @H*3//2
+        sys track=p             ; the edge in the middle of every bit sets the timers right
+        tick @H*2
+        bit A:p line=1
+        get A:p line=1 last fold @H//2
+        sys untrack
+        loop l0 f
+        push r0 tag=data
+        set l1 10               ; 10 more bytes
+        jr r0 0x80 0x80 by
+        set l1 3                ; 3 more bytes
+by:     load A fifo wait
+        set l0 8
+b:      bit A:p line=0 @H+1
+        get A:p line=0 @H*3//2
+        sys track=p
+        tick @H*2
+        bit A:p line=1
+        get A:p line=1 last fold @H//2
+        sys untrack
+        loop l0 b
+        push r0 tag=data
+        loop l1 by
+par:    set l1 3
+c0:     set l0 8
+.if ADDRESS
+        load A fifo wait
+c:      bit A:p line=0 @H+1
+        get A:p line=0 @H*3//2
+        sys track=p
+        tick @H*2
+        bit A:p line=1
+        get A:p line=1 last fold @H//2
+.else
+c:      bit A:p line=0 crc @H+1
+        get A:p line=0 crc @H*3//2
+        sys track=p
+        tick @H*2
+        bit A:p line=1 crc
+        get A:p line=1 last crc fold @H//2
+.endif
+        sys untrack
+        loop l0 c
+        push r0 tag=parity
+        loop l1 c0
+        edge A p 0 @H
+        jif lerr err
+        jif crcok good
+        push imm=0 tag=ok
+        jmp start
+good:   push imm=1 tag=ok
+        jmp start
+err:    push imm=0 tag=bad
+        jmp start

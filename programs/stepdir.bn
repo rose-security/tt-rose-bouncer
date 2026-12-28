@@ -1,0 +1,50 @@
+; Step and direction: the two wires between a motion controller (A) and the driver chip of a stepper motor (B).
+; Every rising edge of step moves the motor by one (micro)step, dir says which way: 1 = forward. Times of the driver DRV8825: step at least 1.9 us high
+; and 1.9 us low, dir valid 650 ns before and after the rising edge. The third wire is the fault output of the driver, open drain, low = the driver has switched off.
+; A looks at it before every step and stops until it is high again. No step is lost: A goes on where it was.
+; Source: https://ti.com/document-viewer/DRV8825/datasheet (timing table, pin table)
+; A's queue: one item per step. Kind 0 = back, 1 = forward; the byte is the pause after the step in units of UNIT microseconds (0 = 256 units). So the host makes the ramps.
+; B's queue: an item raises a fault after the next step, one more item ends it.
+.name Step and direction
+.param UNIT = 10                ; microseconds
+.pins step dir fault
+.od fault
+.idle1 fault
+.time hi = CLK / 1000000 * 2    ; how long step stays high
+.time su = CLK / 1000000        ; from dir to the step
+.time un = CLK / 1000000 * UNIT
+.need UNIT > 1
+.tag back 0                     ; one step back
+.tag forward 1                  ; one step forward
+.tag fault 2                    ; the driver has stopped
+.tag clear 3                    ; and is ready again
+        drv A dir 0
+        drv B fault 1           ; let go (the middle: pass this wire on from B to A)
+        edge A step 0
+start:  sys frame
+        load A fifo wait
+        sys leno event          ; only A knows the pause
+        jif sel0 up
+        drv A dir 0
+        jmp go
+up:     drv A dir 1
+go:     edge A step 1 @su
+        get A:dir
+        edge A step 0 @hi
+        jr r0 1 1 fw
+        push imm=0 tag=back
+        jmp look
+fw:     push imm=0 tag=forward
+look:   jnot roleB l1
+        jnot txne l1
+        load B fifo
+        drv B fault 0 solo
+l1:     tick keep @su
+        jif x.fault pause
+        push imm=0 tag=fault
+        load B fifo wait
+        edge B fault 1
+        push imm=0 tag=clear
+pause:  jnot roleA start
+w:      tick @un loop l1 w
+        jmp start

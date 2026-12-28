@@ -266,7 +266,7 @@ How a frame passes. "Cell" is the delay of one delay cell, 0.25 to 0.6 ns depend
 A controller that keeps to the data sheets of flash chips is never stopped. It has to give: cs_n high for three edges of clk and 6 ns more (56 ns at 60 MHz), cs_n low 6 ns before the first rising edge of sck, mosi steady 2 ns before the rising edge, sck low and high for 8 ns or more each (up to 50 MHz).
 
 **Bad timing** stops the frame until the next pause, and is logged once with verdict 3. It is one of these: a pause that was too short; a clock pulse that the gate has counted but that is not on the flash's clock wire; a pulse that was too short; a first pulse too soon after cs_n; mosi that was not steady while the command or the checked address byte came in. If the last clock pulse of an allowed command is itself the bad one, the log first says "passed" and then, with the same command, verdict 3: the flash did not get this command. A command that the flash holds is always in the log, as long as the log is not full.
-`formal/gate.v` proves for every waveform on the three wires that the flash never holds a complete forbidden command. It assumes a flash that reads a bit correctly if mosi has been steady for 6 cells before the clock edge (1.5 ns when the chip is cold and fast, 3.6 ns when it is hot and slow). The promises about delays that the proof needs are checked in the finished layout by `tools/gate_sta.py`.
+`formal/gate.v` proves, for any signal on the three wires in steps of one delay cell, that the flash never holds a complete forbidden command. It assumes a flash that reads a bit correctly if mosi has been steady for 6 cells before the clock edge (1.5 ns when the chip is cold and fast, 3.6 ns when it is hot and slow). The promises about delays that the proof needs are checked in the finished layout by `tools/gate_sta.py`.
 
 Commands that must not be in the allow list, because later frames would no longer start with a command on one wire: those that switch the flash to 2 or 4 wires for commands (38, on some chips 35), to 4-byte addresses (B7) if addresses are checked, and to "continuous read" (often BB, EB, E7).
 
@@ -276,6 +276,7 @@ Points where an earlier draft of this file was unclear. (1) Forwarding runs whil
 (5) With lp = 0 or 3 the loop rule does nothing, stf keeps its value. (6) If the A and B pins of a BIT overlap (also through p^1), only B's action happens on that pin.
 (7) CHOICE as MID with str[p] = 1, v = 1 and outcome 0 completes and drives nothing. (8) With arb and both ae and be, both bits are checked for a lost arbitration, also when line = 1.
 (9) A write to a program word, and a program read, need run = 0; halted is not enough. (10) Cores can read ui[6:3] in every gate mode.
+(11) If a timeout, or the restart one cycle after a guard hit, comes in the cycle in which a relayed CHOICE sees its outcome, osel keeps its old value. (12) blank[p] has a meaning only while dir[p] is not 0.
 
 ## 11. Ethernet
 Two speeds: 100 Mbit/s with RMII (clk is the 50 MHz reference clock of the external PHY) and 10BASE-T without a PHY chip (Manchester code, clk nominally 60 MHz).

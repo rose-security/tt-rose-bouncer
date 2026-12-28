@@ -19,9 +19,9 @@ The bench has one SPI controller, one flash chip and one list of allowed command
 | Fastest clock with every read right | **50 MHz** (200 of 200) | **0.083 MHz** (20 of 20). At 0.1 MHz no read is right. Its manual promises 0.033 MHz |
 | Forbidden commands that reached the flash | 0 of 1,000 | 0 of 140 |
 | The same with a hostile controller: spikes, broken frames, short pauses | 0 in 20,000 frames | 0 in 500 frames |
-| Proof that nothing forbidden gets through | yes, for every waveform on the three wires ([details](VERIFICATION.md)) | its authors list this proof as open |
+| Proof that nothing forbidden gets through | yes, for any signal on the three wires, with [11 measured assumptions](VERIFICATION.md#4-flash-gate) | its authors list this proof as open |
 
-So both are safe in this test, and Rose Bouncer is about 600 times faster. The authors of the other entry know this limit and plan a faster path in hardware.
+So both are safe in this test, and Rose Bouncer is about 600 times faster. That is no surprise: it has a circuit made for this, the other chip has a program. The authors of the other entry know this limit and plan a faster path in hardware.
 
 **Can this test find a hole?** Yes. The first version of our own gate let 7 forbidden commands through in 6,000 hostile frames.
 
@@ -38,7 +38,7 @@ At least two entries have 100 Mbit/s Ethernet as an experiment. Several more sen
 | | They | Rose Bouncer |
 |---|---|---|
 | Real hardware | One entry ran 20 of 20 jobs on an FPGA board. Others used boards as well | simulation and layout only |
-| Languages added after the hardware was finished | One entry: 146 of its 156 protocols | 5, in the [blind trial](TRIAL.md) |
-| Number of programs | The same entry: 285 | 127 programs, 156 tested setups |
+| Languages added after the hardware was finished | One entry: 146 of its 156 protocols | 130 of our 171 programs are younger than the chip of version 1 and run on it unchanged. 49 are younger than the final chip: 44 new ones and the 5 of the [blind trial](TRIAL.md) |
+| Number of programs | The same entry: 285 | 171 programs, 220 tested setups |
 
-A setup is not the same as a protocol: SPI mode 0 and SPI mode 3 are two setups. So that entry speaks more languages than Rose Bouncer. What Rose Bouncer adds is that all 156 setups also run with the chip in the middle of the bus.
+A setup is not the same as a protocol: SPI mode 0 and SPI mode 3 are two setups. So that entry speaks more languages than Rose Bouncer. What Rose Bouncer adds is that all 220 setups also run with the chip in the middle of the bus.

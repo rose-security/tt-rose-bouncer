@@ -1,0 +1,23 @@
+The 21 proofs of the flash gate (formal/run.sh), the last lines of each log.
+
+same          0:00:00  DONE (PASS, rc=0)   engine_0 (smtbmc yices) returned pass for basecase; engine_0 (smtbmc yices) returned pass for induction
+cover         0:10:50  DONE (PASS, rc=0)   engine_0 (smtbmc yices) returned pass; cover trace: gate_cover/engine_0/trace0.vcd
+join          0:00:00  DONE (PASS, rc=0)   engine_0 (smtbmc yices) returned pass for basecase; engine_0 (smtbmc yices) returned pass for induction
+command_2     0:07:10  DONE (PASS, rc=0)   engine_0 (abc pdr) returned PASS; engine_0 did not produce any traces
+command_3     0:06:53  DONE (PASS, rc=0)   engine_0 (abc pdr) returned PASS; engine_0 did not produce any traces
+command_4     0:10:53  DONE (PASS, rc=0)   engine_0 (abc pdr) returned PASS; engine_0 did not produce any traces
+flash_2       0:04:34  DONE (PASS, rc=0)   engine_0 (abc pdr) returned PASS; engine_0 did not produce any traces
+flash_3       0:05:52  DONE (PASS, rc=0)   engine_0 (abc pdr) returned PASS; engine_0 did not produce any traces
+flash_4       0:05:02  DONE (PASS, rc=0)   engine_0 (abc pdr) returned PASS; engine_0 did not produce any traces
+count_2       0:02:25  DONE (PASS, rc=0)   engine_0 (abc pdr) returned PASS; engine_0 did not produce any traces
+count_3       0:02:14  DONE (PASS, rc=0)   engine_0 (abc pdr) returned PASS; engine_0 did not produce any traces
+count_4       0:02:26  DONE (PASS, rc=0)   engine_0 (abc pdr) returned PASS; engine_0 did not produce any traces
+match_2       0:00:00  DONE (PASS, rc=0)   engine_0 (smtbmc yices) returned pass for basecase; engine_0 (smtbmc yices) returned pass for induction
+match_3       0:00:01  DONE (PASS, rc=0)   engine_0 (smtbmc yices) returned pass for basecase; engine_0 (smtbmc yices) returned pass for induction
+match_4       0:00:00  DONE (PASS, rc=0)   engine_0 (smtbmc yices) returned pass for basecase; engine_0 (smtbmc yices) returned pass for induction
+hit_2         0:00:13  DONE (PASS, rc=0)   engine_0 (abc pdr) returned PASS; engine_0 did not produce any traces
+hit_3         0:00:13  DONE (PASS, rc=0)   engine_0 (abc pdr) returned PASS; engine_0 did not produce any traces
+hit_4         0:00:13  DONE (PASS, rc=0)   engine_0 (abc pdr) returned PASS; engine_0 did not produce any traces
+address_2     0:00:14  DONE (PASS, rc=0)   engine_0 (abc pdr) returned PASS; engine_0 did not produce any traces
+address_3     0:00:25  DONE (PASS, rc=0)   engine_0 (abc pdr) returned PASS; engine_0 did not produce any traces
+address_4     0:00:23  DONE (PASS, rc=0)   engine_0 (abc pdr) returned PASS; engine_0 did not produce any traces

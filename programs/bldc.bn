@@ -1,0 +1,168 @@
+; Hall sensors of a brushless motor: three wires, 120 electrical degrees apart. One electrical turn has six steps, forward:
+; a b c = 101, 100, 110, 010, 011, 001. Backwards the same the other way round. From step to step exactly one wire changes.
+; 000 and 111 are impossible: a sensor or a wire is broken. Which direction is called forward depends on the motor and its wires.
+; Sources: https://applied-ee.github.io/embedded/docs/motor-control/brushless-motors/six-step-commutation/ and
+; https://www.mathworks.com/help/mcb/ref/sixstepcommutation.html (the same order, starting with 100)
+; A is the motor. A's queue: one byte per step, its top three bits are a, b, c. A makes the steps and reports nothing, everybody else reports them.
+; B has nothing to send: hall sensors only talk.
+.name BLDC hall sensors
+.param RPM = 3000               ; speed of the motor
+.param POLES = 4                ; pole pairs: electrical turns per turn
+.param QUIET = 2                ; microseconds: a change that does not last so long is a disturbance
+.pins a b c
+.time st = CLK * 60 / (RPM * POLES * 6)
+.time q = CLK / 1000000 * QUIET
+.need T_st < 65536
+.tag forward 0                  ; the number of the new step, 1 to 6
+.tag back 1
+.tag at 2                       ; the position is known (again): the start, after an error, or a step was missed
+.tag bad 3                      ; impossible pattern, 0 or 7
+        jnot roleA rx
+tx:     load A fifo wait
+        tick @st                ; the steps have equal distances, as long as the host is fast enough
+        bit A:a
+        get A:a
+        bit A:b
+        get A:b
+        bit A:c
+        get A:c
+        jmp tx
+rx:     sys frame
+        drv A a z               ; (the middle: pass the wires on)
+        drv A b z
+        drv A c z
+seek:   get A:a                 ; wait for a possible pattern
+        get A:b
+        get A:c
+        jr r0 7 0 seek
+        jr r0 7 7 seek
+        sys event
+        tick @q
+        get A:a
+        get A:b
+        get A:c
+new:    jr r0 7 0 e0            ; here r0 holds a pattern that is not one step on
+        jr r0 7 7 e7
+        jr r0 7 0b101 a1
+        jr r0 7 0b100 a2
+        jr r0 7 0b110 a3
+        jr r0 7 0b010 a4
+        jr r0 7 0b011 a5
+a6:     push imm=6 tag=at
+        jmp s6
+e0:     push imm=0 tag=bad
+        jmp seek
+e7:     push imm=7 tag=bad
+        jmp seek
+a1:     push imm=1 tag=at
+        jmp s1
+a2:     push imm=2 tag=at
+        jmp s2
+a3:     push imm=3 tag=at
+        jmp s3
+a4:     push imm=4 tag=at
+        jmp s4
+a5:     push imm=5 tag=at
+        jmp s5
+; ---- step 1: 101
+f1:     push imm=1 tag=forward
+        jmp s1
+b1:     push imm=1 tag=back
+s1:     jnot x.a c1
+        jif x.b c1
+        jnot x.c c1
+        jmp s1
+c1:     sys event
+        tick @q
+        get A:a
+        get A:b
+        get A:c
+        jr r0 7 0b100 f2
+        jr r0 7 0b001 b6
+        jr r0 7 0b101 s1
+        jmp new
+; ---- step 2: 100
+f2:     push imm=2 tag=forward
+        jmp s2
+b2:     push imm=2 tag=back
+s2:     jnot x.a c2
+        jif x.b c2
+        jif x.c c2
+        jmp s2
+c2:     sys event
+        tick @q
+        get A:a
+        get A:b
+        get A:c
+        jr r0 7 0b110 f3
+        jr r0 7 0b101 b1
+        jr r0 7 0b100 s2
+        jmp new
+; ---- step 3: 110
+f3:     push imm=3 tag=forward
+        jmp s3
+b3:     push imm=3 tag=back
+s3:     jnot x.a c3
+        jnot x.b c3
+        jif x.c c3
+        jmp s3
+c3:     sys event
+        tick @q
+        get A:a
+        get A:b
+        get A:c
+        jr r0 7 0b010 f4
+        jr r0 7 0b100 b2
+        jr r0 7 0b110 s3
+        jmp new
+; ---- step 4: 010
+f4:     push imm=4 tag=forward
+        jmp s4
+b4:     push imm=4 tag=back
+s4:     jif x.a c4
+        jnot x.b c4
+        jif x.c c4
+        jmp s4
+c4:     sys event
+        tick @q
+        get A:a
+        get A:b
+        get A:c
+        jr r0 7 0b011 f5
+        jr r0 7 0b110 b3
+        jr r0 7 0b010 s4
+        jmp new
+; ---- step 5: 011
+f5:     push imm=5 tag=forward
+        jmp s5
+b5:     push imm=5 tag=back
+s5:     jif x.a c5
+        jnot x.b c5
+        jnot x.c c5
+        jmp s5
+c5:     sys event
+        tick @q
+        get A:a
+        get A:b
+        get A:c
+        jr r0 7 0b001 f6
+        jr r0 7 0b010 b4
+        jr r0 7 0b011 s5
+        jmp new
+; ---- step 6: 001
+f6:     push imm=6 tag=forward
+        jmp s6
+b6:     push imm=6 tag=back
+s6:     jif x.a c6
+        jif x.b c6
+        jnot x.c c6
+        jmp s6
+c6:     sys event
+        tick @q
+        get A:a
+        get A:b
+        get A:c
+        jr r0 7 0b101 f1
+        jr r0 7 0b011 b5
+        jr r0 7 0b001 s6
+        jmp new

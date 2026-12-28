@@ -1,0 +1,77 @@
+; Bluetooth Low Energy, advertising packet on the 1 Mbit/s radio. Baseband: the digital signal before the transmitter or after the receiver. It rests low.
+; Preamble 0 1 0 1 0 1 0 1, access address 8E89BED6, packet (2 bytes header, LEN bytes), CRC-24. Lowest bit first, only the CRC goes highest bit first.
+; Who does what:
+;   host: whitening. On the air the packet and the CRC are XORed with a fixed bit sequence that depends on the channel. The chip cannot do this. The queues and reports hold the
+;         whitened bytes, as they are on the air. The host does the XOR before sending and after receiving.
+;   chip: preamble, access address, timing, and the CRC. The CRC of the standard (x^24 + x^10 + x^9 + x^6 + x^4 + x^3 + x + 1, start 555555) belongs to the bytes before whitening. But whitening
+;         only XORs constants, so the whitened CRC is the CRC of the whitened bytes with another start value: START. It depends only on the channel and on LEN.
+;         The host computes START once (function ble_start in test/lang_late_radio.py). START and LEN are the same for sender and receiver: this program takes packets of one length.
+; Source: Bluetooth Core Specification 5.4, volume 6, part B (packet) and part C (sample data 4.1 and 4.2.1), https://www.bluetooth.com/wp-content/uploads/Files/Specification/HTML/Core-54/out/en/low-energy-controller/sample-data.html
+; A's queue: LEN + 2 whitened bytes per packet. B's queue: nothing, B is the scanner. Scan requests and connections are not here.
+.name BLE advertising
+.param LEN = 9                  ; bytes after the header, 1 to 254. 9 = address and 3 bytes of data
+.param START = 0x23E98C         ; for channel 38 and LEN 9
+.param GAP = 150                ; us between two packets of the sender
+.pins d
+.crc 24 0x00065B
+.time bt = CLK/1000000
+.time gap = CLK/1000000*GAP
+.tag data 0
+.tag ok 1                       ; 1 = the CRC is right
+start:  sys frame untrack
+        jnot roleA hunt
+w:      jnot txne w
+        tick @gap
+        load A imm=0x55         ; preamble
+        set l0 8
+p:      bit A:d @8              ; 8: every bit starts at the same time, also the first one of a byte
+        get A:d @bt/2
+        tick @bt loop l0 p
+        load A imm=0x6B         ; access address D6
+        set l0 8
+s1:     bit A:d @8
+        get A:d @bt/2
+        tick @bt loop l0 s1
+        jmp aa
+hunt:   drv A d z               ; (the middle starts to pass on the signal)
+        sys track=d             ; every edge sets the receivers' timers right
+h:      get A:d @bt/2
+        tick @bt
+        jrn r0 0xFF 0x6B h
+aa:     load A imm=0x7D         ; BE
+        set l0 8
+s2:     bit A:d @8
+        get A:d @bt/2
+        tick @bt loop l0 s2
+        jrn r0 0xFF 0x7D h
+        load A imm=0x91         ; 89
+        set l0 8
+s3:     bit A:d @8
+        get A:d @bt/2
+        tick @bt loop l0 s3
+        jrn r0 0xFF 0x91 h
+        load A imm=0x71         ; 8E
+        set l0 8
+s4:     bit A:d @8
+        get A:d @bt/2
+        tick @bt loop l0 s4
+        jrn r0 0xFF 0x71 h
+        set crc START << 8
+        set l1 LEN+2
+by:     load A fifo wait rev
+        set l0 8
+b:      bit A:d @8
+        get A:d fold @bt/2
+        tick @bt loop l0 b
+        push r0 rev tag=data
+        loop l1 by
+        set l0 24
+c:      bit A:d crc @8
+        get A:d crc fold @bt/2
+        tick @bt loop l0 c
+        edge A d 0 @8
+        jif crcok good
+        push imm=0 tag=ok
+        jmp start
+good:   push imm=1 tag=ok
+        jmp start

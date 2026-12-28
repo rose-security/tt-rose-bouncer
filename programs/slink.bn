@@ -1,0 +1,92 @@
+; Sony S-Link / Control A1 (hi-fi units talk to each other): one open-collector wire, rests high, many units, everybody may start.
+; Every mark is a low pulse, between two marks the wire is high for 600 us. Mark 2400 us = start of a message, 1200 us = 1, 600 us = 0.
+; Bytes go highest bit first, without a gap. First the device (0x90 CD player, 0xC0 amplifier ...), then a command and its parameters.
+; Bit 3 of the device byte is 1 when the unit itself speaks: 0xC0 = to the amplifier, 0xC8 = from it. A message ends with silence.
+; There is no arbitration, so a unit speaks only after silence: B after BGAP, A after AGAP, so that an answer comes before the next question.
+; Two units that start within the same microsecond are not kept apart.
+; Sources: https://www.boehmel.de/slink.htm (messages) and https://github.com/Ircama/Sony_SLink (levels, times, order of bits)
+; A's queue and B's queue: bytes, the last one of a message with kind 1. The timer counts microseconds.
+.name Sony S-Link
+.param AGAP = 15000             ; microseconds after the end of a message (the end itself takes 2700). A question of 2 bytes should not come more often than every 45 ms
+.param BGAP = 250              ; at most 255. With the end: 3 ms of silence
+.pins d
+.od d
+.idle1 d
+.pre CLK/1000000-1
+.line table=0x0F0F              ; a 1 is still low when a 0 is high again
+.time sy = 2400
+.time mid = 900
+.time lim = 1800
+.time gap = AGAP
+.timeout 2700
+.tag start 0
+.tag data 1
+.tag end 2                      ; 0 = good, 1 = the message broke off in the middle of a byte
+        jnot tmo start          ; silence also ends here
+fin:    jlast l1 good
+        push imm=1 tag=end
+        jmp start
+good:   push imm=0 tag=end
+start:  sys frame release
+w:      jnot x.d low            ; somebody speaks
+        jnot y.d spb            ; (the middle: from B's side)
+        jnot txne w
+        tick keep               ; how long has it been silent?
+        jif roleB w1
+        jnot long@gap w
+        jmp spa
+w1:     jnot long@BGAP w
+        jmp spb
+low:    jif roleA spb
+; ---- A speaks
+spa:    edge A d 0
+        edge A d 1 @sy
+        jnot long@lim start  ; that was no start mark
+        push imm=0 tag=start
+        tick @sy/8
+ay:     load A fifo wait
+        set l0 8
+        set l1 1                ; 1 = between two bytes
+a:      edge A d 0 tmo @sy/8    ; 600 us after the wire has risen
+        set l1 2
+        bit A:d line=0 @sy/4
+        get A:d line=0 last @mid
+        jr r0 1 0 a0
+        edge A d 1 tmo @sy/2
+        tick @sy/8
+        jmp a1
+a0:     sys event               ; in both cases there are 300 us left now
+a1:     loop l0 a
+        push r0 tag=data
+        set l1 1
+        jnot roleA ay
+        jnot sel0 ay
+        tick @lim
+        tick @mid
+        jmp fin
+; ---- B speaks
+spb:    edge B d 0
+        edge B d 1 @sy
+        jnot long@lim start  ; that was no start mark
+        push imm=0 tag=start
+        tick @sy/8
+by:     load B fifo wait
+        set l0 8
+        set l1 1                ; 1 = between two bytes
+b:      edge B d 0 tmo @sy/8    ; 600 us after the wire has risen
+        set l1 2
+        bit B:d line=0 @sy/4
+        get B:d line=0 last @mid
+        jr r1 1 0 b0
+        edge B d 1 tmo @sy/2
+        tick @sy/8
+        jmp b1
+b0:     sys event               ; in both cases there are 300 us left now
+b1:     loop l0 b
+        push r1 tag=data
+        set l1 1
+        jnot roleB by
+        jnot sel0 by
+        tick @lim
+        tick @mid
+        jmp fin

@@ -1,0 +1,115 @@
+; EnOcean radio protocol 1 (ERP1, 868.3 MHz switches and sensors that need no battery), 125 kbit/s. Baseband: the digital signal before the transmitter or after the receiver.
+; 1 = high power = a bit 0. 0 = low power = a bit 1. It rests low. A bit is 8 us, highest bit first.
+; Preamble 1 0 1 0 1 0 1 0, start of frame 1 0 0 1, then 12 bits per byte: b7 b6 b5 !b5 b4 b3 b2 !b2 b1 b0, then 0 1 if another byte follows or 1 0 = end of frame.
+; Receivers also take the older start of frame (12 us low, 12 us high, 8 us low).
+; The last byte is the hash. With CRC8 = 1 the chip makes and checks it: x^8 + x^2 + x + 1, start 0 (bit 7 of the status byte is 1 then).
+; With CRC8 = 0 the hash is the sum of all bytes. The chip cannot add: the host makes it and checks it.
+; A telegram is sent up to three times within 40 ms. When and how often is up to the host.
+; Source: EnOcean Radio Protocol 1, V1.2, https://www.enocean.com/wp-content/uploads/Knowledge-Base/EnOceanRadioProtocol1.pdf
+; A's queue, CRC8 = 1: all bytes without the hash, then (1, 0). CRC8 = 0: all bytes, the hash with kind 1. B's queue: nothing, B is the receiver.
+.name EnOcean ERP1
+.param BAUD = 125000
+.param CRC8 = 1
+.pins d
+.crc 8 0x07
+.line table=0x2301              ; piece 0: the bit, inverted. Piece 1: the opposite of the bit before, inverted
+.time bt = CLK/BAUD
+.time bt2 = CLK*2/BAUD
+.time thr = CLK*1.25/BAUD       ; longer than one bit
+.time quiet = CLK*5/BAUD        ; inside a frame the line is never low for so long
+.tag data 0
+.tag end 1                      ; end of the frame. CRC8 = 1: 1 = the CRC is right
+.tag bad 2                      ; an inverse bit or a sync bit is wrong
+start:  sys frame line untrack
+        jnot roleA hunt
+        load A fifo wait
+        edge A d 0 @quiet
+        tick @quiet
+        set l0 4
+p:      edge A d 1 @bt          ; preamble
+        edge A d 0 @bt loop l0 p
+        edge A d 1 @bt          ; start of frame
+        edge A d 0 @bt2
+        jmp go
+hunt:   edge A d 0
+        edge A d 1
+        jnot long@quiet hunt
+        set l0 4
+x:      edge A d 0
+        jif long@thr hunt
+        edge A d 1 loop l0 x
+        edge A d 0              ; the first long pulse: the start of frame
+        jnot long@thr hunt
+        sys track=d             ; from here on every edge sets the timers right
+go:     tick @bt
+        set crc 0
+by:     set l1 2
+t:      set l0 3
+b:      bit A:d line=0
+        get A:d line=0 last fold @bt/2
+        tick @bt loop l0 b
+        bit A:d line=1          ; the inverse bit
+        tick keep @bt/2
+        jr r0 1 1 i1
+        jif x.d err
+        jmp i2
+i1:     jnot x.d err
+i2:     tick @bt
+        loop l1 t
+        set l0 2
+c:      bit A:d line=0
+        get A:d line=0 last fold @bt/2
+        tick @bt loop l0 c
+        push r0 tag=data
+        jnot roleA rs
+        jif sel0 eof
+        drv A d 1               ; 0 1: more bytes
+        tick @bt
+        drv A d 0
+        load A fifo wait
+        tick @bt
+.if CRC8
+        jnot sel0 by
+        set l1 2                ; the CRC
+ct:     set l0 3
+cb:     bit A:d line=0 crc
+        get A:d line=0 last crc fold @bt/2
+        tick @bt loop l0 cb
+        bit A:d line=1
+        tick @bt
+        loop l1 ct
+        set l0 2
+cc:     bit A:d line=0 crc
+        get A:d line=0 last crc fold @bt/2
+        tick @bt loop l0 cc
+        push r0 tag=data
+.else
+        jmp by
+.endif
+eof:    drv A d 0               ; 1 0: the end
+        tick @bt
+        drv A d 1
+        tick @bt
+        jmp fin
+rs:     tick keep @bt/2
+        jnot x.d re
+        tick @bt
+        tick keep @bt/2
+        jif x.d err
+        tick @bt
+        jmp by
+re:     tick @bt
+        tick keep @bt/2
+        jnot x.d err
+fin:    edge A d 0
+.if CRC8
+        jnot crcok wrong
+.endif
+        push imm=1 tag=end
+        jmp start
+.if CRC8
+wrong:  push imm=0 tag=end
+        jmp start
+.endif
+err:    push imm=0 tag=bad
+        jmp start

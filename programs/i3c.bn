@@ -1,0 +1,121 @@
+; MIPI I3C, SDR mode: private write and read, broadcast commands (as plain data), repeated start. A is the controller, B a target.
+; Like I2C: SDA changes while SCL is low, highest bit first, START = SDA falls while SCL is high, STOP = SDA rises while SCL is high. New:
+; - Data is driven both ways (push-pull). Only the address behind a START and every acknowledge bit are open drain. SCL is always driven by A.
+; - The ninth bit of a data byte is T, no acknowledge. Written bytes: odd parity. Read bytes: 1 = the target has more, 0 = that was the last one.
+; - When SCL rises in an acknowledge or a T bit of the target, the target lets go of SDA and the controller holds the same level. If T was 1, the
+;   controller may pull SDA low now: that is a repeated start and ends the reading.
+; Not in here: dynamic address assignment, in-band interrupts, HDR modes. B uses the address that its host has put into the rule for "addr".
+; Limits: as a target the chip changes SDA about 70 to 180 ns after SCL has fallen (60 MHz). More than 12 ns has to be declared (bit 0 of BCR, command
+; GETMXDS), and the controller has to clock slowly enough: with less than 200 ns SCL low time the data comes too late.
+; https://onlinedocs.microchip.com/oxy/GUID-20DC4AC0-78C3-43D4-B405-15D8B752B254-en-US-5/GUID-DBBEEBB0-6159-4032-BD9E-213FAD98CFBA.html (the 12 ns),
+; ...-en-US-3/GUID-5471853D-B5B5-4030-8B7F-CBFBAECDAC3D.html (GETMXDS)
+; Sources: https://onlinedocs.microchip.com/oxy/GUID-20DC4AC0-78C3-43D4-B405-15D8B752B254-en-US-5/GUID-5C242700-C5A5-4818-BAD4-58917FEEBF5D.html (T bit),
+; ...GUID-8B512897-7536-41AE-B9F4-CE1845AC4653.html (address), https://en.wikipedia.org/wiki/I3C_(bus) (who drives when)
+; A's queue: address * 2 + (1 = read), bytes, (2, 0) = stop, (3, 0xFF) = repeated start and then the next address. Reading: one item per byte with T = 1:
+; 0 = go on, (3, 0) = enough: repeated start, then the next address or (2, 0). After T = 0: (2, 0) or (3, 0xFF).
+; B's queue: the bytes to be read, the last one of a message with kind 1.
+.name I3C
+.param HALF = 15                ; half a clock period: 2 MHz (up to 12.5 MHz allowed)
+.param OD = 24                  ; the low time of SCL in an open-drain bit: SDA has to rise through a resistor
+.pins scl sda own               ; own needs no wire: A finds out there what its next bit is
+.idle1 scl sda
+.crc 1 1
+.time h = HALF
+.time od = OD
+.time free = HALF * 4
+.tag addr 0
+.tag wdata 1
+.tag rdata 2
+.tag nack 3                     ; nobody has answered to this address
+.tag parity 4                   ; wrong parity bit
+.tag last 5                     ; T was 0: the target has no more
+.tag end 6
+start:  sys frame
+        load A fifo wait
+        edge A sda 0 @free      ; START
+        edge A scl 0 @h
+; ---- address behind START: a 1 only lets go of the wire
+        set l0 8
+o:      jnot roleA o2
+        bit A:own
+        get A:own
+        jr r0 1 1 o1
+        drv A sda 0
+        jmp o2
+o1:     drv A sda z
+o2:     edge A scl 1 @od
+        jif roleA o3
+        get A:sda
+o3:     edge A scl 0 @h
+        loop l0 o
+        jmp ad
+; ---- a byte from the controller. l1: 1 = the address behind a repeated start, 2 = data
+restart: edge A scl 0 @h
+        set l1 1
+        jmp by
+next:   set l1 2
+by:     load A fifo wait
+        sys event
+        set crc 0x80000000      ; odd parity
+        set l0 8
+b:      bit A:sda
+        edge A scl 1 @h
+        get A:sda fold
+        choice A scl 0 sda @h
+        jmp b1                  ; the clock fell: a data bit
+        jmp stop
+        jmp restart
+b1:     loop l0 b
+        jlast l1 ad
+        push r0 tag=wdata
+        bit A:sda crc
+        edge A scl 1 @h
+        get A:sda crc fold
+        jif crcok pok
+        push imm=0 tag=parity
+pok:    edge A scl 0 @h
+        jmp next
+; ---- acknowledge
+ad:     push r0 tag=addr        ; not my address? A rule turns B into a listener
+        drv A sda z
+        drv B sda 0
+        edge A scl 1 @od
+        get B:sda @6
+        jr r1 1 0 ok
+        push imm=0 tag=nack
+        drv A sda z             ; (the middle turns round here)
+        edge A scl 0 @h
+        jmp next                ; only stop or repeated start make sense now
+ok:     jr r0 1 1 rd
+        drv A sda 0             ; write: A holds the wire low, then B lets go of it
+        edge A scl 0 @h
+        jmp next
+; ---- bytes from the target
+rd:     edge A scl 0 @h
+rb:     load B fifo else=0xFF sel=1
+        set l0 8
+r:      bit B:sda
+        edge A scl 1 @h
+        get B:sda
+        edge A scl 0 @h loop l0 r
+        push r1 tag=rdata
+        jif sel0 t0
+        load B imm=0xFF
+        jmp t1
+t0:     load B imm=0
+t1:     bit B:sda               ; T
+        edge A scl 1 @h
+        get B:sda @6
+        jr r1 1 1 more
+        push imm=0 tag=last
+        drv A sda 0             ; T = 0: A takes the wire, then B lets go of it
+        edge A scl 0 @h
+        jmp next
+more:   drv A sda z             ; T = 1: B lets go, a resistor holds the wire high
+        load A fifo wait
+        choice A scl 0 sda @h
+        jmp rb
+        jmp stop                ; cannot happen: the wire is high already
+        jmp restart             ; A has had enough
+stop:   push imm=0 tag=end
+        jmp start

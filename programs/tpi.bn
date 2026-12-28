@@ -1,0 +1,164 @@
+; AVR Tiny Programming Interface (ATtiny4/5/9/10/20/40/102/104): serial characters with a common clock, both directions on one data wire.
+; A character: start bit 0, 8 bits (least significant first), even parity, 2 stop bits. Data changes after the falling clock edge and is taken at the rising edge.
+; The programmer (A) makes the clock. 16 clocks with data high switch the port on; the program sends them once at its start. The reset pin is not part of this program.
+; A message: one instruction, then one byte from A (8 after SKEY = 0xE0), or one byte from the chip (B). The program knows which: SLD 0x20/0x24, SIN 0x10 to 0x7F with bit 4 set,
+; and SLDCS 0x80 to 0x8F are answered. Before the answer the chip stays silent for the guard time and 2 more clocks. After it A leaves one clock free.
+; The guard time is 128 clocks at first. A write to the chip's register TPIPCR (0xC2, bits 2 to 0) changes it to 64, 32, 16, 8, 4, 2 or 0 clocks. The program follows that write.
+; The data wire has a pull-up inside the chip. Collisions are not watched.
+; A character with a wrong parity or without stop bit stops the real chip until it hears a BREAK (12 zeros).
+; A's queue: instructions and data, (1, 0) = BREAK. B's queue: the answers. If B's host is late, the silence gets longer.
+; Sources: Microchip AVR918, https://www.thierry-lequeu.fr/data/AVR918.pdf
+;   https://onlinedocs.microchip.com/oxy/GUID-173AD72D-41FE-4760-A93C-7078A02BD908-en-US-7.1.1/GUID-5CC555BD-6C67-49CD-BE41-79F058E3DABA.html
+.name AVR TPI
+.param HALF = 30                ; 1 MHz
+.param ODD = 0                    ; for a test: 1 = A's characters, 2 = B's characters have the wrong parity
+.pins clk dat
+.idle1 dat
+.crc 1 1
+.time data = 65535              ; two marks, 0 = yes, 65535 = no ("the last wait was 0 or longer" is always true): this character is data
+.time reply = 65535             ; the chip has to answer
+.time few = 65535               ; guard time 0, 2, 4, 8 clocks: this is 2, 4, 8, 16. Otherwise 65535
+.time more = 65535              ; guard time 16, 32, 64 clocks: this is 2, 4, 8. Both 65535: 128 clocks
+.tag instr 0
+.tag wdata 1
+.tag rdata 2
+.tag parity 3                   ; parity error in the last character (0: from A, 1: from B)
+.tag break 4                    ; the last character had no stop bit
+        edge A clk 0 @HALF
+        set l0 17
+        jmp go
+start:  set l0 1
+go:     sys frame
+        set k0 65535
+next:   drv A dat 1             ; clock low, data high
+        jnot roleA n1
+        loop l0 n1              ; A counts the silent clocks (the others see them)
+        load A fifo wait rev
+        sys event
+        drv A dat 0             ; start bit
+n1:     edge A clk 1 @HALF
+        jnot x.dat char
+        edge A clk 0 @HALF
+        jmp next
+char:   set l0 8
+        set crc CRCONES if ODD == 1 else 0
+a:      edge A clk 0 @HALF
+        bit A:dat
+        edge A clk 1 @HALF
+        get A:dat fold
+        loop l0 a
+        jif long@data d
+        push r0 tag=instr rev
+        set k0 0
+        set k1 65535
+        set l1 9                ; characters of this message that are left, and one more
+        jr r0 0xFF rev8(0xE0) par
+        set l1 2
+        jr r0 rev8(0xF0) rev8(0x80) ans
+        jr r0 rev8(0x90) rev8(0x10) ans
+        jr r0 rev8(0xF8) rev8(0x20) ans
+        jrn r0 0xFF rev8(0xC2) par
+        set k1 0                ; together with data this mark means: the value for TPIPCR
+        jmp par
+ans:    set l1 1
+        set k1 0
+        jmp par
+d:      push r0 tag=wdata rev
+        jnot long@reply par
+        set k2 65535
+        set k3 65535
+        jr r0 rev8(7) 0 d1
+        set k3 8
+        jr r0 rev8(7) rev8(1) d1
+        set k3 4
+        jr r0 rev8(7) rev8(2) d1
+        set k3 2
+        jr r0 rev8(7) rev8(3) d1
+        set k2 16
+        jr r0 rev8(7) rev8(4) d1
+        set k2 8
+        jr r0 rev8(7) rev8(5) d1
+        set k2 4
+        jr r0 rev8(7) rev8(6) d1
+        set k2 2
+d1:     set k1 65535
+par:    edge A clk 0 @HALF
+        bit A:dat crc
+        edge A clk 1 @HALF
+        get A:dat crc fold
+        edge A clk 0 @HALF
+        jif sel0 s1             ; BREAK: the wire stays low
+        drv A dat 1
+s1:     edge A clk 1 @HALF      ; first stop bit
+        jnot x.dat nostop
+        edge A clk 0 @HALF
+        edge A clk 1 @HALF      ; second stop bit
+        jnot crcok bad
+        edge A clk 0 @HALF
+        set l0 1
+        loop l1 next
+        jif long@reply answer
+        jmp start
+bad:    push imm=0 tag=parity
+        edge A clk 0 @HALF
+        jmp start
+nostop: edge A clk 0 @HALF
+        edge A clk 1 @HALF      ; the 12th zero
+        edge A clk 0 @HALF
+        push imm=0 tag=break
+        set l0 2                ; one silent clock: without it nobody sees where the BREAK ends
+        jmp go
+; ---- answer from the chip
+answer: drv A dat z
+        drv B dat z             ; (the middle turns round here)
+        jnot roleB g1
+        sys event               ; B counts the guard time and 2 more clocks
+        tick keep @2            ; the last wait is 2 now: compare with the two marks
+        set l1 3
+        jif long@few g
+        set l1 5
+        jif long@few/2 g
+        set l1 7
+        jif long@few/4 g
+        set l1 11
+        jif long@few/8 g
+        set l1 19
+        jif long@more g
+        set l1 35
+        jif long@more/2 g
+        set l1 67
+        jif long@more/4 g
+        set l1 131
+g:      jnot roleB g1
+        loop l1 g1
+        set l1 1                ; then it waits for its host
+        jnot txne g1
+        load B fifo rev
+        drv B dat 0             ; start bit
+g1:     edge A clk 1 @HALF
+        jnot x.dat g2
+        edge A clk 0 @HALF
+        jmp g
+g2:     set l0 8
+        set crc CRCONES if ODD == 2 else 0
+b:      edge A clk 0 @HALF
+        bit B:dat
+        edge A clk 1 @HALF
+        get B:dat fold
+        loop l0 b
+        push r1 tag=rdata rev
+        edge A clk 0 @HALF
+        bit B:dat crc
+        edge A clk 1 @HALF
+        get B:dat crc fold
+        edge A clk 0 @HALF
+        drv B dat 1
+        edge A clk 1 @HALF      ; two stop bits
+        edge A clk 0 @HALF
+        edge A clk 1 @HALF
+        drv B dat z
+        edge A clk 0 @HALF
+        set l0 2                ; one silent clock
+        jif crcok go
+        push imm=1 tag=parity
+        jmp go

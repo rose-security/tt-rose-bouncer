@@ -1,0 +1,59 @@
+; LANC (Control-L): remote control of camcorders on one open-collector wire, 9600 baud, 8 bytes per frame, one frame per video picture.
+; The camera (A) pulls the start bit of all 8 bytes. In the slots 0 to 3 the remote (B) puts its bits right behind the camera's start bit,
+; in the slots 4 to 7 the camera sends its state. Turned over: a 1 is low, a 0 is high. Lowest bit first, the stop bit is high.
+; From start bit to start bit 1200 to 1400 us, from frame to frame 20 ms (16.6 ms with 60 Hz video), before a frame the wire is high for more than 5 ms.
+; Only bytes 0 and 1 are needed for a command, and a camera obeys only after 3 to 4 equal frames: the host of B has to send it that often.
+; Sources: https://www.boehmel.de/lanc.htm (times, bytes), https://projecthub.arduino.cc/L-Rosen/serial-to-lanc-control-l-9b5d02 (levels, order of bits)
+; A's queue: bytes 4 to 7 of a frame. The first one starts the frame, so the host sets the rhythm. If it is early, FIELD does.
+; B's queue: the bytes from slot 0 on. Kind 1 = the next slot belongs to it too. All other slots stay empty (0). [(1, 0x18), 0x33] = start or stop recording
+.name LANC
+.param SLOT = 1300              ; microseconds from start bit to start bit
+.param FIELD = 16683            ; at least so long from frame to frame: 60 Hz video. 20000 for 50 Hz
+.pins d
+.od d
+.idle1 d
+.pre CLK/1000000-1
+.line table=0x0F0F
+.time bt = 104
+.time rest = SLOT - 9 * 104
+.time pause = FIELD - 7 * SLOT - 9 * 104  ; from the end of slot 7 to the next frame
+.time five = 5000
+.timeout 2000
+.tag frame 0
+.tag command 1                  ; slots 0 to 3
+.tag status 2                   ; slots 4 to 7
+start:  sys frame
+        edge A d 1
+        edge A d 0 rdy @pause   ; the start bit of slot 0
+        jnot long@five start    ; no long pause before it: in the middle of a frame
+        push imm=0 tag=frame
+        load B fifo else=0 rev
+        set l1 4
+cs:     set l0 8
+        tick @bt
+c:      bit B:d line=0          ; the camera lets go here
+        get B:d line=0 last @bt/2
+        tick @bt loop l0 c
+        edge B d 1 keep tmo     ; the stop bit: wait until the wire is really high again
+        tick keep @bt           ; (on both sides of the middle)
+        push r1 tag=command rev
+        edge A d 0 tmo @rest
+        jlast l1 state
+        jif sel0 more
+        load B imm=0
+        jmp c1
+more:   load B fifo else=0 rev
+c1:     loop l1 cs
+state:  set l1 4
+as:     load A fifo wait rev
+        set l0 8
+        tick @bt
+a:      bit A:d line=0
+        get A:d line=0 last @bt/2
+        tick @bt loop l0 a
+        edge A d 1 keep tmo
+        push r0 tag=status rev
+        jlast l1 start
+        edge A d 0 tmo @rest
+        loop l1 as              ; always jumps: the last round left at jlast
+        jmp start

@@ -1,0 +1,162 @@
+; MFM, the code on double density floppy disks, 250 kbit/s, on the data wire of the drive. A is the drive (or the side that writes), B listens. At rest high.
+; Every short low pulse is one change of the magnetic field, its falling edge counts. A bit has two places for a pulse, 2 us apart: a 1 has one in the second
+; place, a 0 has one in the first place, but only after another 0. So pulses are 4, 6 or 8 us apart.
+; A field: twelve bytes 00, three bytes A1 in which one pulse is left out (4, 3, 4, 3 places between pulses: no data can look like that), the address
+; mark, the bytes, a check sequence (CRC-16 x16+x12+x5+1, preset to ones, over the three A1, the mark and the bytes), then a gap of bytes 4E.
+; Mark FE: four bytes follow (track, side, sector, size). All others (FB, F8): the sector itself. Highest bit first.
+; The program makes everything but the mark and the bytes. Receivers follow every pulse: the disk may turn 9 % too fast or too slow. A pulse may be 0.2 to 1.6 us long.
+; Sources: https://bitsavers.mirrorservice.org/components/westernDigital/FD179X-01_Data_Sheet_Oct1979.pdf (fields, the left out pulse, CRC),
+; https://www.retrocmp.de/fdd/shugart/400L/SA400L_OEM_Manual_Nov82_OCR.pdf (the wires), https://en.wikipedia.org/wiki/Modified_frequency_modulation
+; A's queue, per field: the mark, the bytes, (1, n) = end and a gap of n bytes or more. The host has to keep up: 32 us per byte. End: 1 = the check sequence is right.
+.name MFM floppy disk
+.param RATE = 250000
+.param SIZE = 256               ; bytes in a sector, up to 256
+.param C = round(CLK/RATE/2)    ; a place for a pulse: half a bit
+.param PULSE = round(C/4)       ; the length of A's pulses
+.param G = 16                   ; clocks: time for the instructions between two bytes, so that all pulses come on time
+.pins d
+.idle1 d
+.line table=0x1312 pb=1         ; piece 0: first place, piece 1: second place. 0 = pulse
+.crc 16 0x1021
+.time bit = CLK/RATE
+.time p25 = CLK/RATE/2*2.5
+.time p35 = CLK/RATE/2*3.5
+.tag mark 0
+.tag data 1
+.tag end 2
+start:  sys frame untrack
+        jnot roleA h
+        drv A d 1
+w:      jnot txne w
+        sys event
+z0:     set l1 12
+z1:     load A imm=0            ; twelve bytes 00
+        set l0 8
+z:      bit A:d line=0 @G
+        get A:d line=0
+        drv A d 1 @(G+PULSE)
+        bit A:d line=1 @(C+G)
+        get A:d line=1 last
+        drv A d 1 @(C+G+PULSE)
+        tick @bit loop l0 z
+        loop l1 z1
+        set l1 3
+s:      load A imm=0xBB         ; three marks: 4489 place by place, a 0 is a pulse here
+        set l0 8
+s1:     bit A:d @G
+        get A:d
+        drv A d 1 @(G+PULSE)
+        tick @C loop l0 s1
+        load A imm=0x76
+        set l0 8
+s2:     bit A:d @G
+        get A:d
+        drv A d 1 @(G+PULSE)
+        tick @C loop l0 s2
+        loop l1 s
+        sys line
+        set crc 0xCDB40000      ; the CRC of A1 A1 A1
+        load A fifo wait
+        set l0 8
+f:      bit A:d line=0 @G
+        get A:d line=0
+        drv A d 1 @(G+PULSE)
+        bit A:d line=1 @(C+G)
+        get A:d line=1 last fold
+        drv A d 1 @(C+G+PULSE)
+        tick @bit loop l0 f
+        push r0 tag=mark
+        load A fifo wait
+by:     set l0 8
+b:      bit A:d line=0 @G
+        get A:d line=0
+        drv A d 1 @(G+PULSE)
+        bit A:d line=1 @(C+G)
+        get A:d line=1 last fold
+        drv A d 1 @(C+G+PULSE)
+        tick @bit loop l0 b
+        push r0 tag=data
+        load A fifo wait
+        jnot sel0 by
+        set l0 16               ; the check sequence
+c:      bit A:d line=0 crc @G
+        get A:d line=0 crc
+        drv A d 1 @(G+PULSE)
+        bit A:d line=1 crc @(C+G)
+        get A:d line=1 last crc fold
+        drv A d 1 @(C+G+PULSE)
+        tick @bit loop l0 c
+        push imm=1 tag=end
+        sys leno
+g1:     load A imm=0x4E         ; the gap
+        set l0 8
+g:      bit A:d line=0 @G
+        get A:d line=0
+        drv A d 1 @(G+PULSE)
+        bit A:d line=1 @(C+G)
+        get A:d line=1 last
+        drv A d 1 @(C+G+PULSE)
+        tick @bit loop l0 g
+        loop l1 g1
+        jif txne z0
+        set l1 1                ; the host has nothing to send: the gap goes on
+        jmp g1
+
+; ---- receivers. First find 4, 3, 4, 3 places from pulse to pulse
+h:      edge A d 1 keep
+        edge A d 0
+        jnot long@p35 h
+h3:     edge A d 1 keep
+        edge A d 0
+        jif long@p35 h3
+        jnot long@p25 h
+        edge A d 1 keep
+        edge A d 0
+        jnot long@p35 h
+        edge A d 1 keep
+        edge A d 0              ; the pulse of the last bit
+        jif long@p35 h3
+        jnot long@p25 h
+        edge A d 1 keep
+        tick @(C//2)            ; T = 0 is now the middle between two places
+mk:     sys frame line clr1     ; one more A1 with a missing pulse, or the address mark?
+        set crc 0xCDB40000
+        set l1 1
+ry:     set l0 8
+r:      sys track=d             ; first place: a pulse ends the tick early and sets the timer right
+        tick @C
+        sys untrack
+        get A:d line=0
+        jif x.d r1
+        edge A d 1 keep
+        tick @(C//2)
+r1:     sys track=d             ; second place
+        tick @C
+        sys untrack
+        get A:d line=1 last fold
+        jif x.d r2
+        edge A d 1 keep
+        tick @(C//2)
+r2:     loop l0 r
+        jr r1 1 1 rd            ; r1: 0 = the mark comes, 1 = bytes, 3 = check sequence
+        jif lerr sy
+        push r0 tag=mark
+        set l1 4
+        jr r0 0xFF 0xFE rm
+        set l1 SIZE
+rm:     get B:d                 ; the wire is high now: one more 1 in r1
+        jmp ry
+sy:     jr r0 0xFF 0xA1 mk
+        jmp start
+rd:     jr r1 2 2 rc
+        push r0 tag=data
+        loop l1 ry
+        get B:d
+        set l1 2
+        jmp ry
+rc:     loop l1 ry
+        jif crcok good
+        push imm=0 tag=end
+        jmp start
+good:   push imm=1 tag=end
+        jmp start

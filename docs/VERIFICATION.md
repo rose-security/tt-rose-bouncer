@@ -4,10 +4,10 @@ Nine layers. Each one can find mistakes that the one before cannot.
 
 | Layer | Question | Result |
 |---|---|---|
-| 1. Chip against model | Does every clock do what the spec says? | 761 million clocks with 150,000 random programs, no difference |
-| 2. Languages | Do complete chips understand each other? | 156 setups from 127 programs, alone and with a chip in the middle: all ok |
-| 3. A look from outside | Is it really that language on the wire? | sigrok reads 92 of the 156 setups, small readers of our own the other 64 |
-| 4. Flash gate | Can a forbidden command get through, whatever the controller does? | no: proven for every waveform on the three wires, spikes included. The finished layout keeps all 11 promises about delays that the proof needs |
+| 1. Chip against model | Does every clock do what the spec says? | 763 million clocks with 150,000 random programs, no difference ([report](results/model.txt)) |
+| 2. Languages | Do complete chips understand each other? | 220 setups from 171 programs, alone and with a chip in the middle: all ok. All of them also run on the chip of version 1, which is older than 130 of the programs |
+| 3. A look from outside | Is it really that language on the wire? | sigrok reads 109 of the 220 setups. Small readers check the others: 64 are our own, 60 setups have a judge who never saw the program |
+| 4. Flash gate | Can a forbidden command get through, whatever the controller does? | no: proven for any signal on the three wires, spikes included, in steps of one delay cell. The finished layout keeps all 11 promises about delays that the proof needs |
 | 5. Firewall in the middle | Does a forbidden byte arrive? | I2C: not to the target, in 360 random transfers. From the target it arrives, but nothing after it, in 360 random reads. SPI and its relatives: 16,796 attacks, none got through |
 | 6. Planted bugs | Would the tests notice a bug? | 595 planted, 530 found at once. We looked at the other 65 by hand: 4 did not compile, 46 change nothing that matters, 1 is found by the proof, 14 showed that a test was too weak, and all 14 are found now |
 | 7. Ethernet and guard | Do frames arrive, do forbidden frames never arrive, do only good programs start? | yes: 24,000 random and hostile frames at the firewall, none got through that should not, none was lost that should pass |
@@ -18,7 +18,7 @@ Commands for all of them: [test/README.md](../test/README.md).
 
 ## 1. Chip against model
 
-`model/model.hpp` is a second description of the cores in C++, written from the text of [SPEC.md](SPEC.md) by a separate AI agent that was told not to open the Verilog. **The model is only independent for the first version.** Later changes (settle rule, register 13, CRC step in SYS, output pins read through flip-flops, one rule for the end of a relayed STOP, late steps, chained cores, guarded pins) were added to both sides by the same hand. For these the other layers count more. `sim/cosim.cpp` makes random programs, random pins and random host accesses. After every clock it compares all registers, pins and queues of all four cores.
+`model/model.hpp` is a second description of the cores in C++, written from the text of [SPEC.md](SPEC.md) by a separate AI agent that was told not to open the Verilog. **The model is only independent for the first version.** Later changes (settle rule, register 13, CRC step in SYS, output pins read through flip-flops, one rule for the end of a relayed STOP, late steps, chained cores, guarded pins) were added to both sides by the same hand. For these the other layers count more. `sim/cosim.cpp` makes random programs, random pins and random host accesses. After every clock it compares all pins, and in every core 51 registers and each item of both queues. Left out are only the registers that fetch the next instruction.
 
 Where the two differed, the spec was unclear or one side was wrong. The answers are in section 10 of the spec.
 
@@ -35,23 +35,40 @@ Where the two differed, the spec was unclear or one side was wrong. The answers 
 
 The table is in [LANGUAGES.md](LANGUAGES.md).
 
-**After noise.** `test/noise.py` damages one transfer with 1 to 8 spikes at random places, waits, and repeats the transfer without spikes. Of the 156 setups, 100 were right again by themselves in all runs, at the first or the second try. 33 needed the host to start the cores again in at least one run. The other 23 say nothing here: even without spikes, the test cannot simply repeat their transfer. No setup stayed broken after a restart. [LANGUAGES.md](LANGUAGES.md) has the result for each setup.
+**After noise.** `test/noise.py` damages one transfer with 1 to 8 spikes at random places, waits, and repeats the transfer without spikes. Of the 220 setups, 130 were right again by themselves in all runs, at the first or the second try. 59 needed the host to start the cores again in at least one run. The other 31 say nothing here: even without spikes, the test cannot simply repeat their transfer. No setup stayed broken after a restart. [LANGUAGES.md](LANGUAGES.md) has the result for each setup.
 
 ## 3. A look from outside
 
 If A and B run the same wrong program, they still understand each other. So where sigrok has a decoder, it has to read the wires too. How much this says depends on the decoder:
 
-- 68 setups: a decoder that knows this language, plain UART, SPI and I2C included.
-- 16 setups (MIDI, NMEA, smart cards, ...): only the plain UART decoder. It checks every byte, but not the pauses and the order of a frame.
-- 8 setups (LED chains, game controllers, ...): only the plain SPI decoder, the same.
+- 77 setups: a decoder that knows this language, plain UART, SPI and I2C included.
+- 22 setups (MIDI, NMEA, smart cards, UPDI, ...): only the plain UART decoder. It checks every byte, but not the pauses and the order of a frame.
+- 10 setups (LED chains, game controllers, ...): only the plain SPI decoder, the same.
 
-For 8 of these 24 our own readers (below) check the frame as well.
+For 16 of these 32 a reader (below) checks the frame as well.
 
 [LANGUAGES.md](LANGUAGES.md) names the decoder for each setup. Nothing has been tested against real devices yet.
 
 **Our own independent readers.** For the setups that sigrok cannot read, `test/lang_readers.py` has a small reader per language. It sees only the edges on the wires, takes its bit times and checksums from the published format, and knows nothing about our programs. The readers were written after the programs, and they found two mistakes that all chips had shared (Sony infrared and DCC, see the table of bugs). That is the reason why every language needs one.
 
-**Are the tests blind?** `test/progmut.py` puts one mistake into a program (an edge the wrong way, reversed bit order, a doubled time, a wrong checksum formula) and gives the same wrong program to all chips. They still understand each other, so only the look from outside can notice. Last run: 304 mistakes in all setups, 253 noticed. We looked at the other 51: 19 make a pause, a step or a waiting limit longer, which the languages allow. 4 are noticed by another setup of the same program. 28 change a level before or after the transfer, a byte that carries no meaning, or a line that this setup does not reach.
+**Are the tests blind?** `test/progmut.py` puts one mistake into a program (an edge the wrong way, reversed bit order, a doubled time, a wrong checksum formula) and gives the same wrong program to all chips. They still understand each other, so only the look from outside can notice. So far: 444 mistakes in all setups, 382 noticed. We looked at the other 62: 23 make a pause, a step or a waiting limit longer, which the languages allow. 4 are noticed by another setup of the same program. 35 change a level before or after the transfer, a byte that carries no meaning, the search for the start of a frame (it has slack), or a line that this setup does not reach.
+
+**Judges who have not seen the program.** The last 64 setups (44 programs, all written after the chip was finished) went through a harder test. Four AI sessions wrote the programs. Four other sessions wrote the readers, `test/readers_*.py`. A judge got the name of the language and a recording of the wires, and had to find the published format alone. It never saw a program. If a recording did not fit, it had to report that, not bend the reader. 60 setups have such a judge, the other 4 are read by a sigrok decoder that knows the language.
+
+At first look 48 of 58 setups were right. In the other 10 all our chips had agreed on a mistake:
+
+| Language | What the judge found |
+|---|---|
+| EPC Gen2 RFID (2 setups) | the long start signal of the tag had 8 zeros and 4 ones, not 12 zeros |
+| ISO 14443 card | uneven pulses of the subcarrier where one bit follows another |
+| HCS08 debug port | an acknowledge after three commands that never get one |
+| UPDI, TPI (2 setups) | the chip side answered after a wrong number of idle bits |
+| SLE4442 memory card | the data wire was let go one clock too early |
+| UNI/O memory | no rest of 600 us before another device is called, and short spikes when the wire changes hands |
+| DisplayPort AUX | a refused write without the number of written bytes |
+| SMPTE time code | a broken word where the tape turns round |
+
+All are repaired, and the judges accept them now. A judge changed a rule only where a document says so. One allowance is ours: 60 ppm for Z-Wave, because the simulated board keeps the length of a clock in whole picoseconds. The readers also look at the wire behind the middle. There they found one more: a ZX Spectrum block ended 0.2 ms too early.
 
 ## 4. Flash gate
 
@@ -71,9 +88,9 @@ The gate stands between an SPI controller and a flash chip, and works on the con
 | `same` | the decision logic as it is built equals the one in the proofs | proven |
 | `cover` | an allowed command and an allowed erase do get through | shown |
 
-All but the last three are proven three times: with counters that are 2, 3 and 4 delay cells late. The 21 proofs together take 15 minutes on a laptop.
+All but the last three are proven three times: with counters that are 2, 3 and 4 delay cells late. The 21 proofs together take 15 minutes on a laptop, and they run on GitHub ([formal.yaml](../.github/workflows/formal.yaml)). Results: [proofs.txt](results/proofs.txt).
 
-The proof does not know real delays. It relies on eleven promises about them, for example "the latch is closed two cells after the clock edge". `tools/gate_sta.py` measures these eleven in the finished layout, in three corners: all eleven hold, the tightest with 13 % to spare.
+The proof does not know real delays. It relies on eleven promises about them, for example "the latch is closed two cells after the clock edge". `tools/gate_sta.py` measures these eleven in the finished layout, in three corners: all eleven hold, the tightest with 13 % to spare ([gate_delays.txt](results/gate_delays.txt)).
 
 **Is the proof blind?** `formal/broken.py` takes one protection out of the gate at a time. Then the proof has to fail. 17 of 17 planted mistakes are found. Two more parts of the gate are spare: the proof also passes without them. They are there for things that the proof does not model, for example a latch that needs long to decide.
 
@@ -95,17 +112,17 @@ Legal frames between the hostile ones have to arrive unchanged. They did: 273 in
 
 For the languages with a select wire (SPI in all modes, 3-wire and dual SPI, DS1302, Microwire, 9-bit displays) `test/t_break.py` plays a hostile controller: it ends frames inside a byte, moves the data late, makes select pulses that are too short, starts with the clock active, and sends extra bits. The judge is a model of the target. Before the fix, 152 of 202 attacks on SPI mode 0 put a forbidden byte into the target. Now: 16,796 attacks on nine setups with four random seeds, none got through, and all allowed frames in between arrived whole.
 
-The other languages have a weaker test: `test/block.py` forbids single bytes in polite transfers. 308 cases in all 156 setups:
+The other languages have a weaker test: `test/block.py` forbids single bytes in polite transfers. 434 cases in all 220 setups:
 
 | What the far side sees | Cases |
 |---|---|
-| never gets the forbidden byte | 38 |
-| gets the byte, but nothing after it in this frame | 167 |
-| gets the byte and what follows, because every byte is a frame of its own or the frame was over | 103 |
+| never gets the forbidden byte | 44 |
+| gets the byte, but nothing after it in this frame | 245 |
+| gets the byte and what follows, because every byte is a frame of its own or the frame was over | 145 |
 
-So in most languages a rule means "stop here", and only in some "not even this byte". Then the rule goes away, and the same transfer has to work again: 204 times it did at once, 22 times at the second try, and 82 times (46 setups) the host had to start the cores again first. The 23 setups that cannot be repeated without noise are among these 46.
+So in most languages a rule means "stop here", and only in some "not even this byte". Then the rule goes away, and the same transfer has to work again: 277 times it did at once, 29 times at the second try, and 128 times (73 setups) the host had to start the cores again first.
 
-Where both sides drive the same wire hard (SWD, C2, EnDat, SD card), the two can push against each other for a moment after a block: it happened in 7 of the 308 cases. Such wires need a series resistor when the middle has rules.
+Where both sides drive the same wire hard (SWD, C2, EnDat, SD card, TPI), the two can push against each other for a moment after a block: it happened in at least 8 of the 434 cases. Such wires need a series resistor when the middle has rules.
 
 ## 6. Planted bugs
 
@@ -210,6 +227,7 @@ The flash gate runs on the SPI controller's clock, the rest of the chip on its o
 - **Ethernet:** no collision detection, so use full-duplex links. The host adds the padding up to 60 bytes. The firewall reads the first 59 bytes of a frame; a rule cannot look deeper. It stops a frame by cutting it off, so the network card behind it counts an error.
 - **Ethernet pins before setup:** `tx_en` is high until the Ethernet mode is set, because this pin is the flash's cs_n otherwise. Keep the PHY in reset until then.
 - **Guard:** it finds damaged or wrongly built programs. It is not a signature.
+- **The 44 newest languages** name their limits in the first lines of each program: what the host has to compute, and which part of the format is missing. Six of their setups have times that only fit 60 MHz.
 - **Report queue:** 16 entries per core. If the host is too slow, a flag says that entries are missing.
 
 ## Speed at 60 MHz
@@ -224,11 +242,13 @@ Measured between complete chips with different clocks.
 | SWD, chip as target | 7.5 MHz | 3.75 MHz |
 | Flash gate | not used | 50 MHz in simulation and in the timing analysis of the layout (slow corner, 0.6 ns to spare, if mosi is steady 2 ns before the rising clock edge) |
 
-The layout is made for 80 MHz. `MHZ=80 python3 test/run.py` runs the languages with all chips at 80 MHz: all 152 setups ok. The other 4 (AES3, MIL-STD-1553, USB full speed) only run at a clock that fits their bit time.
+The layout is made for 80 MHz. `MHZ=80 python3 test/run.py` runs the languages with all chips at 80 MHz: 152 of the first 156 setups ok. The other 4 (AES3, MIL-STD-1553, USB full speed) only run at a clock that fits their bit time.
 
 The gate adds 3.4 ns to the flash clock and 1.5 ns to the data coming back in the typical corner (5.3 and 2.4 ns in the slow one), without the delay of the Tiny Tapeout pads and multiplexer. A fast controller has to sample the answer later by this time. In version 1 it was about half as much: the six delay cells in the clock are the price of the proof.
 
 ## 9. Finished layout
+
+The reports are in [results](results): timing in three corners, all numbers of the layout tool, and the delays of the gate.
 
 LibreLane 3.1.0, SG13CMOS5L, 8x4 tiles, made for 80 MHz. Three corners: slow (1.08 V, 125 C), typical, fast (1.32 V, -40 C).
 

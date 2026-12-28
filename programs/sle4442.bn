@@ -1,0 +1,153 @@
+; SLE4442 and SLE4432 memory cards (256 bytes, contacts like a phone card): reset, clock and one open-drain data wire. A is the reader, B the card. Least significant bit first.
+; Data changes while the clock is low and is read when it rises. START: data falls while the clock is high. STOP: data rises while the clock is high.
+; A command: START, 3 bytes (control, address, value), one more clock pulse with the STOP in it. Then one of two things follows:
+;   reading (0x30 main memory from the address to the end, 0x34 protection bits, 0x31 security memory, both 4 bytes): the card sends a bit after every falling edge, and lets go one edge after the last;
+;   work (0x38, 0x39, 0x3C write, 0x33 compare): the card holds data low while the reader keeps the clock going, until it is ready. A compare takes 2 clocks,
+;   a write WRITE clocks (123 = write or erase, 254 = both), and longer if B's host is not ready. A protected byte would need only 2 clocks: that is not here.
+; Reset: a clock pulse while the reset wire is high. When reset falls the card sends 4 bytes (answer to reset).
+; The program knows how many bytes come. It takes the address away from 256 for that: "loop l1" to the next line takes 1 away from L1, modulo 256.
+; A's queue: 3 bytes for each command, (2, 0) = reset. B's queue: the data for reads (it has to be there in time), and one item, any value, when a write is done.
+; Not here: a reset in the middle of a command or of the work ("break").
+; Source: Siemens data sheet SLE 4432 / SLE 4442, 07.95, https://www.mikrocontroller.net/attachment/316/sle4432_0795.pdf
+.name SLE4442 memory card
+.param KHZ = 50                 ; the fastest clock of the card; at least 7
+.param WRITE = 123
+.pins rst clk io
+.od io
+.idle1 io
+.time h = CLK / (KHZ * 2000)    ; half a clock period
+.time read = 0                  ; two marks, 0 = yes, 65535 = no ("the last wait was 0 or longer" is always true): the card sends data
+.time main = 0                  ; from the main memory
+.time compare = 0               ; this is a compare
+.tag control 0
+.tag address 1
+.tag value 2
+.tag data 3
+.tag answer 4                   ; answer to reset
+.tag done 5                     ; the card has finished its work
+        drv A rst 0
+        edge A clk 0
+start:  sys frame
+        load A fifo wait rev
+        sys event
+        choice A clk 1 rst @h
+        jmp cmd                 ; the clock rose: a command
+; ---- reset rose (this line was reached by skipping one instruction)
+        edge A clk 1 @h         ; reset is high now, for 2.5 half periods (at 50 kHz 25 us; 20 to 50 are allowed)
+        edge A clk 0 @h
+        edge A rst 0 @h/2
+        set l1 4
+t:      load B fifo else=0xFF rev
+        set l0 8
+t1:     bit B:io @h/8
+        edge A clk 1 @h
+        get B:io
+        edge A clk 0 @h loop l0 t1
+        push r1 tag=answer rev
+        loop l1 t
+        drv B io z
+        jmp start
+; ---- a command
+cmd:    edge A io 0 @h          ; START
+        edge A clk 0 @h/2
+        set l0 8
+c:      bit A:io @h/8
+        edge A clk 1 @h
+        get A:io
+        edge A clk 0 @h loop l0 c
+        push r0 tag=control rev
+        set k1 0
+        set k2 0
+        set k3 65535
+        jr r0 0xFF rev8(0x30) ad
+        set k2 65535
+        jr r0 0xFF rev8(0x31) ad
+        jr r0 0xFF rev8(0x34) ad
+        set k1 65535
+        jrn r0 0xFF rev8(0x33) ad
+        set k3 0
+ad:     load A fifo wait rev
+        sys event
+        set l0 8
+a:      bit A:io @h/8
+        edge A clk 1 @h
+        get A:io
+        edge A clk 0 @h loop l0 a
+        push r0 tag=address rev
+        set l1 256              ; L1 := 256 - address
+        jr r0 rev8(1) 0 m2
+        loop l1 m2
+m2:     jr r0 rev8(2) 0 m4
+        loop l1 m2a
+m2a:    loop l1 m4
+m4:     jr r0 rev8(4) 0 m8
+        set l0 4
+m4a:    loop l1 m4b
+m4b:    loop l0 m4a
+m8:     jr r0 rev8(8) 0 m16
+        set l0 8
+m8a:    loop l1 m8b
+m8b:    loop l0 m8a
+m16:    jr r0 rev8(16) 0 m32
+        set l0 16
+m16a:   loop l1 m16b
+m16b:   loop l0 m16a
+m32:    jr r0 rev8(32) 0 m64
+        set l0 32
+m32a:   loop l1 m32b
+m32b:   loop l0 m32a
+m64:    jr r0 rev8(64) 0 m128
+        set l0 64
+m64a:   loop l1 m64b
+m64b:   loop l0 m64a
+m128:   jr r0 rev8(128) 0 va
+        set l0 128
+m128a:  loop l1 m128b
+m128b:  loop l0 m128a
+va:     load A fifo wait rev
+        sys event
+        set l0 8
+v:      bit A:io @h/8
+        edge A clk 1 @h
+        get A:io
+        edge A clk 0 @h loop l0 v
+        push r0 tag=value rev
+        jif long@main stop
+        set l1 4
+stop:   drv A io 0 @h/8
+        edge A clk 1 @h
+        edge A io 1 @h/2        ; STOP
+        jif long@read r
+; ---- the card works
+        edge A clk 0 @h
+        drv B io 0
+        set l1 2
+        jif long@compare w
+        set l1 WRITE
+w:      edge A clk 1 @h
+        jif x.io ready
+        edge A clk 0 @h
+        jnot roleB w
+        loop l1 w               ; B counts the clocks
+        jif long@compare free
+        set l1 1
+        jnot txne w
+        load B fifo
+free:   drv B io z
+        jmp w
+ready:  push imm=0 tag=done
+        edge A clk 0 @h
+        jmp start
+; ---- the card sends
+r:      load B fifo else=0xFF rev
+        set l0 8
+r1:     edge A clk 0 @h
+        bit B:io
+        edge A clk 1 @h
+        get B:io
+        loop l0 r1
+        push r1 tag=data rev
+        loop l1 r
+        edge A clk 0 @h
+        drv B io z
+        jmp start

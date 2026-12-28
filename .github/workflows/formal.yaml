@@ -1,0 +1,16 @@
+name: formal
+# The 21 proofs of the flash gate, each on its own machine. The longest took 11 minutes on a laptop.
+on: [push, workflow_dispatch]
+jobs:
+  proof:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [same, cover, join, command_2, command_3, command_4, flash_2, flash_3, flash_4, count_2, count_3, count_4,
+               match_2, match_3, match_4, hit_2, hit_3, hit_4, address_2, address_3, address_4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: YosysHQ/setup-oss-cad-suite@v4
+      - run: formal/run.sh 7000 ${{ matrix.task }}

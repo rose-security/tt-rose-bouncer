@@ -1,0 +1,184 @@
+; Time signals WWVB (60 kHz, North America) and JJY (40 and 60 kHz, Japan): one bit per second, 60 per minute. The output of a radio receiver, high = full power.
+; WWVB: every second starts with less power, for 200 ms = 0, 500 ms = 1, 800 ms = mark. JJY (S=1) the other way round: every second starts with full power,
+; for 800 ms = 0, 500 ms = 1, 200 ms = mark. Both have marks in the seconds 0, 9, 19, 29, 39, 49, 59: two marks in a row are the start of a minute.
+; Between the marks BCD numbers, highest bit first. WWVB: minute 1-8, hour 12-18, day of the year 22-33, UT1 36-43, year 45-53, flags 55-58.
+; JJY: minute 1-8, hour 12-18, day of the year 22-33, parity of the hour 36 and of the minute 37 (even), year 41-48, weekday 50-52, leap second 53-54.
+; WWVB has no parity. For JJY the chip checks both parities in one sum: it finds every single wrong bit in the hour, the minute and the parity bits.
+; Sources: https://tf.nist.gov/general/pdf/1969.pdf (page 60), https://www.nict.go.jp/sts/jjy_signal.html, tables: https://en.wikipedia.org/wiki/WWVB and /JJY
+; A's queue: 6 bytes per minute: seconds 1-8, 10-17, 20-27, 30-37, 40-47, 50-57. Select 1: the second behind the byte (18, 28, 38, 48, 58) is a 1.
+; The host makes the parity bits of JJY. In the minutes 15 and 45 JJY sends its name in Morse code instead of the year: this program does not know that.
+.name WWVB and JJY
+.param S = 0                    ; level at the start of a second. 0 = WWVB, 1 = JJY
+.param N = 1-S
+.param MS = 1000                ; length of a millisecond in us (a test can run faster)
+.param PRE = 255
+.pins d
+.idle1 d
+.pre PRE
+.line table=0x0F0F              ; when the bit is read, a 1 is low
+.crc 1 1
+.time t200 = CLK/(PRE+1)*MS/1000000*200 ; the timer cannot count a second: it counts parts
+.time t150 = CLK/(PRE+1)*MS/1000000*150
+.time long = min(65535, CLK/(PRE+1)*MS/1000000*250)
+.tag minute 0                   ; two marks: the second one is second 0
+.tag data 1
+.tag extra 2                    ; second 18, 28, ..., 58 is a 1
+.tag parity 3                   ; JJY: 1 = right
+.tag bad 4                      ; no mark where one should be, or one too many
+start:  sys frame
+        load A fifo wait
+        jif roleA first
+hunt:   edge A d N
+        edge A d S
+one:    tick @t200              ; is this a mark?
+        tick @t150
+.if S == 0
+        tick @t150
+        tick @t150
+.endif
+        jif x.d hunt
+        edge A d N
+        edge A d S
+        jmp two
+first:  edge A d N
+        set l0 5
+p:      tick @t200 loop l0 p    ; one second of silence, then a mark for second 59
+        edge A d S
+        tick @t200
+.if S
+        drv A d N
+        tick @t150
+        jif x.d bad
+        tick @t150
+        tick @t150
+        tick @t150
+.else
+        tick @t150
+        tick @t150
+        tick @t150
+        jif x.d bad
+        edge A d N @t150
+.endif
+top:    edge A d S @t200
+        jif long@long one       ; the signal has stopped for a while
+two:
+        tick @t200
+.if S
+        drv A d N
+        tick @t150
+        jif x.d hunt
+        tick @t150
+        tick @t150
+        tick @t150
+.else
+        tick @t150
+        tick @t150
+        tick @t150
+        jif x.d hunt
+        edge A d N @t150
+.endif
+        push imm=0 tag=minute
+        sys clr1                ; r1: one more 1 at every mark
+        set crc 0
+        set l1 6
+        jmp g8
+g:      load A fifo wait
+g8:     set l0 8
+b:      edge A d S @t200
+        tick @t200
+.if S
+        tick @t150              ; 350 ms
+        jnot x.d bad            ; a mark where none should be
+        tick @t150
+        bit A:d line            ; 500 ms: a 1 ends here
+        tick @t150
+        get A:d line last       ; 650 ms
+        edge A d N @t150        ; 800 ms: a 0 ends here
+        jr r1 2 2 nf            ; the hour and the minute are over
+        sys fold0
+nf:
+.else
+        bit A:d line            ; 200 ms: a 0 ends here
+        tick @t150
+        get A:d line last       ; 350 ms
+        tick @t150
+        drv A d N               ; 500 ms: a 1 ends here
+        tick @t150
+        jnot x.d bad            ; 650 ms: a mark where none should be
+        tick @t150
+.endif
+        loop l0 b
+        push r0 tag=data
+.if S
+        jrn r1 0x0F 7 np        ; the parity bits are the last two of the fourth byte
+        jif crcok even
+        jr r0 3 1 pok
+        jr r0 3 2 pok
+        jmp pbad
+even:   jr r0 3 0 pok
+        jr r0 3 3 pok
+pbad:   push imm=0 tag=parity
+        jmp np
+pok:    push imm=1 tag=parity
+np:
+.endif
+        jr r1 1 0 m             ; there are only eight in front of the first mark
+        jif sel0 h1
+        load A imm=0
+        jmp h
+h1:     load A imm=0xFF
+h:      edge A d S @t200
+        tick @t200
+.if S
+        tick @t150              ; 350 ms
+        jnot x.d bad            ; a mark where none should be
+        tick @t150
+        bit A:d line            ; 500 ms: a 1 ends here
+        tick @t150
+        get A:d line last       ; 650 ms
+        edge A d N @t150        ; 800 ms: a 0 ends here
+        jr r1 2 2 cf            ; the hour and the minute are over
+        sys fold0
+cf:
+.else
+        bit A:d line            ; 200 ms: a 0 ends here
+        tick @t150
+        get A:d line last       ; 350 ms
+        tick @t150
+        drv A d N               ; 500 ms: a 1 ends here
+        tick @t150
+        jnot x.d bad            ; 650 ms: a mark where none should be
+        tick @t150
+.endif
+        jr r0 1 0 m
+        push imm=1 tag=extra
+m:
+.if S == 0
+        get B:d                 ; the wire is high now
+.endif
+        edge A d S @t200
+.if S
+        get B:d @t200/2         ; the wire is high now
+.endif
+        tick @t200
+.if S
+        drv A d N
+        tick @t150
+        jif x.d bad
+        tick @t150
+        tick @t150
+        tick @t150
+.else
+        tick @t150
+        tick @t150
+        tick @t150
+        jif x.d bad
+        edge A d N @t150
+.endif
+        loop l1 g
+        jnot roleA top
+        jnot txne start
+        load A fifo
+        jmp top
+bad:    push imm=0 tag=bad
+        jmp start

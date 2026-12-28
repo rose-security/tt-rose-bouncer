@@ -1,0 +1,43 @@
+; Keyboard of the first Macintosh computers (M0110, before ADB): two wires, both rest high. The clock always comes from the keyboard (B), the data wire is used by both sides.
+; Most significant bit first. The computer (A) starts: it pulls data low. 840 us later the keyboard starts to clock the command in: 180 us low, 220 us high.
+; The computer puts out a bit when the clock falls, the keyboard reads it 80 us after the clock has risen.
+; When the computer lets data go high after the 8th bit, it is ready for the answer: one byte, clock 160 us low, 170 us high. The keyboard puts a bit out 40 us before the clock falls,
+; the computer reads it when the clock rises. All real commands end with a 0 bit, so the data wire is low until the computer lets go.
+; A's queue: commands (0x10 = Inquiry, 0x14 = Instant, 0x16 = model number, 0x36 = test). B's queue: one answer for each command.
+; After an Inquiry the keyboard may wait up to 1/4 second for a key, then it says 0x7B (nothing). B's host does this waiting.
+; Sources: https://github.com/tmk/tmk_keyboard/wiki/Apple-M0110-Keyboard-Protocol (timing, from Apple's technical information)
+;   https://git.applefritter.com/6502/CLK/src/branch/master/Machines/Apple/Macintosh/Keyboard.hpp (same timing, command codes. The first page has other codes for Instant, model and test)
+.name Macintosh keyboard
+.pins clk dat
+.od clk dat
+.idle1 clk dat
+.pre CLK/1000000-1              ; the timer counts microseconds
+.time ask = 840
+.tag command 0
+.tag answer 1
+start:  sys frame
+        load A fifo wait
+        edge A dat 0 @250
+        set l0 8
+        edge B clk 0 @ask
+        jmp a1
+a:      edge B clk 0 @220
+a1:     bit A:dat
+        edge B clk 1 @180
+        get A:dat @80
+        loop l0 a
+        push r0 tag=command
+        edge A dat 1 keep @150  ; ready for the answer
+        tick keep @200          ; (the middle turns this wire round now, so it has to be high on both sides)
+        load B fifo wait
+        sys event
+        set l0 8
+b:      bit B:dat @130
+        edge B clk 0 @170
+        edge B clk 1 @160
+        get B:dat
+        loop l0 b
+        push r1 tag=answer
+        edge B dat 1 keep @130
+        tick keep @180
+        jmp start

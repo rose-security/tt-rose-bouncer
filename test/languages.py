@@ -12,7 +12,7 @@ def uart(name, title, baud, us, msg=M, sr='', **p):
     L(name, 'uart', us, D(w), msg, params=dict(BAUD=baud, **p), title=title, down=['d'] if p.get('INV') else [], sigrok=(f'uart:rx={{d}}:baudrate={baud}' + sr, 'uart=rx-data', exp))
 uart('uart-8n1', 'UART 8N1', 115200, 1200)
 uart('uart-3M', 'UART at 3 Mbaud', 3000000, 150, step=0) if False else uart('uart-3M', 'UART at 3 Mbaud', 3000000, 150)
-uart('uart-8e1', 'UART 8E1 (Modbus, M-Bus, UPDI)', 115200, 1300, PARITY=1, sr=':parity=even')
+uart('uart-8e1', 'UART 8E1 (Modbus, M-Bus)', 115200, 1300, PARITY=1, sr=':parity=even')
 uart('uart-7o1', 'UART 7O1', 9600, 14000, PARITY=2, BITS=7, sr=':parity=odd:data_bits=7')
 uart('sbus', 'SBUS (radio control): 100k 8E2 inverted', 100000, 1600, PARITY=1, STOP2=1, INV=1, sr=':parity=even:stop_bits=2.0:invert_rx=yes')
 uart('midi', 'MIDI', 31250, 4200, [0x90, 0x3C, 0x64, 0x80, 0x3C, 0x00])

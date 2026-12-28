@@ -1,0 +1,93 @@
+; Time signal MSF (60 kHz, Great Britain): two bits per second. The output of a radio receiver, high = the carrier is on.
+; Every second starts with the carrier off for 100 ms. Then bit A for 100 ms and bit B for 100 ms: 1 = off, 0 = on. Then on until the next second.
+; Second 0 is different: off for 500 ms. This is the start of the minute.
+; Bits A 17-51: year, month, day, weekday, hour, minute in BCD, highest bit first. Bits A 52-59 are always 01111110. Bits B 1-16: UT1.
+; Bits B 54-57 are parity bits, odd: over the bits A 17-24, 25-35, 36-38 and 39-51. The chip checks all four in one sum: this finds every single wrong bit.
+; Source: https://www.npl.co.uk/msf-signal, "MSF 60 kHz Time and Date Code" (NPL, 2019)
+; A's queue: 15 bytes per minute, four seconds each: A1 B1 A2 B2 A3 B3 A4 B4, A5 ... In the last byte only the first six bits (57-59) are used.
+; The host makes the parity bits. It is reported the same way, the last byte with two zeros in front instead of behind. A minute with a leap second is not known here.
+.name MSF
+.param MS = 1000                ; length of a millisecond in us (a test can run faster)
+.param PRE = 255
+.pins d
+.idle1 d
+.pre PRE
+.line table=0x0F0F              ; a 1 is low
+.crc 1 1
+.time t200 = CLK/(PRE+1)*MS/1000000*200 ; the timer cannot count a second: it counts parts
+.tag minute 0                   ; the long pause of second 0
+.tag data 1
+.tag parity 2                   ; 1 = right
+.tag bad 3                      ; second 0 came at the wrong time
+start:  sys frame
+        load A fifo wait
+        jif roleA first
+hunt:   edge A d 1
+        edge A d 0
+        tick @t200
+        tick @t200
+        jif x.d hunt            ; 400 ms: on again, so this was not second 0
+        jmp min
+first:  edge A d 1
+        set l0 5
+p:      tick @t200 loop l0 p    ; one second with the carrier on
+top:    edge A d 0 @t200/2      ; second 0
+        tick @t200
+        tick @t200
+        jif x.d bad
+min:    edge A d 1 @t200/2      ; 500 ms
+        push imm=0 tag=minute
+        tick @t200
+        tick @t200              ; 900 ms
+        sys clr0 clr1           ; r1 says which bits count for the parity: 0 = none, 1 = A, 3 = none, 7 = B, 15 = none
+        set crc 0
+        set l0 16
+        set l1 4
+s:      edge A d 0 @t200/2
+        tick @t200/2
+        bit A:d line            ; 100 ms
+        get A:d line last @t200/4
+        jrn r1 3 1 na
+        sys fold0
+na:     tick @t200/2
+        bit A:d line            ; 200 ms
+        get A:d line last @t200/4
+        jrn r1 0x0C 4 nb
+        sys fold0
+nb:     tick @t200/2
+        drv A d 1               ; 300 ms
+        tick @t200/2
+        jnot x.d bad            ; 400 ms: still off
+        tick @t200
+        tick @t200
+        tick @t200/2            ; 900 ms
+        loop l1 q
+        push r0 tag=data        ; four seconds are over
+        sys clr0
+        load A fifo wait
+        set l1 4
+q:      loop l0 s
+        jr r1 8 8 end
+        jr r1 4 4 q58
+        jr r1 2 2 q54
+        jr r1 1 1 q53
+        set l0 36               ; 17 to 52: A counts
+        jmp n
+q53:    set l0 1                ; 53: nothing
+        jmp n
+q54:    set l0 4                ; 54 to 57: B counts
+        jmp n
+q58:    set l0 2                ; 58 and 59: nothing
+n:      get B:d crc             ; the wire is high now: one more 1 in r1 (crc: A's byte stays as it is)
+        jmp s
+end:    push r0 tag=data
+        jif crcok ok
+        push imm=0 tag=parity
+        jmp e1
+ok:     push imm=1 tag=parity
+e1:     jnot roleA top
+        jnot txne start
+        load A fifo
+        jmp top
+bad:    push imm=0 tag=bad
+        jmp start

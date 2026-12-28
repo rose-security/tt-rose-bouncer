@@ -200,6 +200,6 @@ if __name__ == '__main__':
                 es = (x or {'err': []})['err']; bad += len(es); seen = {}
                 for e in es: k = e.split(': ', 1); seen.setdefault(k[-1], []).append(k[0])
                 for e, who in seen.items(): print(f"   {w}: {', '.join(who)}: {e}"[:N])
-            res[name] = dict(prog=L['prog'], title=L.get('title', name), one=ok[0], middle=ok[1], sigrok=(' + '.join(x.split(':')[0] for x in L['sigrok'][0].split(',')) if L.get('sigrok') else None), own=bool(L.get('check')), words=r[0]['words'])
+            res[name] = dict(prog=L['prog'], title=L.get('title', name), one=ok[0], middle=ok[1], sigrok=(' + '.join(x.split(':')[0] for x in L['sigrok'][0].split(',')) if L.get('sigrok') else None), own=L.get('check') and (2 if getattr(getattr(L['check'], 'func', 0), '__name__', '') == '_judge' else 1) or 0, words=r[0]['words'])
     if not want and not os.environ.get('PART') and 'MHZ' not in os.environ and 'SEED' not in os.environ: json.dump(res, open(os.path.join(HERE, 'results.json'), 'w'), indent=1)
     coverage(cov, '-c' in sys.argv); print(f'{len(Ls)} languages, {bad} problems'); sys.exit(bad > 0)

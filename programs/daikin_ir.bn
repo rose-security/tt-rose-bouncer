@@ -1,0 +1,74 @@
+; Daikin air conditioner, infrared remote control with 280 bits (38 kHz carrier). Baseband: the output of the infrared receiver, 0 = carrier. It rests high.
+; A frame: five bits 0 without a header, a gap, then three sections of 8, 8 and 19 bytes with a gap after each one. The program takes sections of any length and number.
+; Section: 3650 us low, 1623 us high, the bytes, lowest bit first. A bit is 428 us low, then high: 428 us = 0, 1284 us = 1. One more pulse of 428 us, then 29.4 ms high.
+; The last byte of every section is the sum of the bytes before it. The chip cannot add: the host makes it and checks it.
+; Sources: https://github.com/crankyoldgit/IRremoteESP8266 (src/ir_Daikin.h, ir_Daikin.cpp, times and sections), https://github.com/blafois/Daikin-IR-Reverse (bits, bytes, recorded frames).
+; The times are measured ones, they differ by some percent from source to source.
+; A's queue: the bytes of a section, then (1, 0), for every section. After the last section (1, 0) once more. B's queue: nothing, B is the air conditioner.
+.name Daikin infrared
+.param SPEED = 1                ; 20: everything 20 times faster, for tests
+.pins d
+.idle1 d
+.pre CLK/1000000/SPEED-1        ; microseconds
+.time u = 428
+.time one = 1284
+.time hm = 3650
+.time x = 1623
+.timeout 2500                   ; no edge for so long: the section is over
+.tag start 0                    ; the five zeros
+.tag data 1
+.tag end 2                      ; a section is over
+        jnot tmo start
+        push imm=0 tag=end
+start:  sys frame
+        edge A d 1
+        jnot roleA hunt
+w:      jnot txne w
+        load A imm=0
+        edge A d 0 @hm
+        tick @u
+        jmp lead
+hunt:   edge A d 1
+        edge A d 0
+        edge A d 1
+        jif long@hm/2 hdr       ; a long pulse: a section. A short one: the five zeros
+lead:   set l0 5
+l:      edge A d 1
+        bit A:d @u              ; a 0 starts the next pulse here
+        get A:d @one/2
+        jr r0 1 1 start
+        edge A d 0
+        tick @u/2 loop l0 l
+        edge A d 1
+        tick @hm/2
+        jnot x.d start          ; no pause here: this was the middle of something else
+        push imm=0 tag=start
+        jnot roleA hunt
+        set k3 29428 - 1825
+        tick @x
+sec:    load A fifo wait rev
+        jif sel0 start          ; A: (1, 0) after the last section
+        edge A d 0
+        edge A d 1 @hm
+        set k3 1623
+hdr:    edge A d 0 tmo @x
+        tick @u
+by:     set l0 8
+b:      edge A d 1
+        bit A:d @u
+        get A:d @one/2
+        jr r0 1 1 long
+        edge A d 0
+        tick @u/2
+        jmp nx
+long:   edge A d 0 tmo @one
+        tick @u
+nx:     loop l0 b
+        push r0 rev tag=data
+        load A fifo wait rev
+        jnot sel0 by            ; the receivers go on until there is silence
+        edge A d 1
+        push imm=0 tag=end
+        set k3 29428
+        tick @x
+        jmp sec

@@ -6,6 +6,7 @@
 | `cd test && make -B GATES=yes` | the same test on the finished netlist (`gate_level_netlist.v`) | + PDK |
 | `make -C sim cosim && sim/obj_cosim/cosim 1 800 4000` | random programs: chip against the model, every clock | Verilator |
 | `make -C sim board && python3 test/run.py` | all languages, three and five chips on a bus | + sigrok-cli |
+| `test/old_chip.sh` | puts the chip of version 1 (from the git history) under all languages of today: do the languages that came later run on it? | git history |
 | `SEED=7 python3 test/run.py` | the same with other power-up values, clock errors and phases; `MHZ=80` for a faster clock | |
 | `python3 test/progmut.py 2 7 5` | puts mistakes into the programs (2 per setup, seed 7, 5 jobs), the same for all chips, and checks that somebody notices | |
 | `python3 test/t_firewall.py` | I2C firewall, judged on the target's wires | |

@@ -31,4 +31,5 @@ if __name__ == '__main__':
         for (name, d, _), res, why, again in ex.map(one, jobs):
             tot[res] += 1; tot[f'works again: {["", "at once", "second try", "cores started again"][again] if again < 9 else "never"}'] += 1; out.setdefault(name, []).append((d, res, again)); print(f'{name:24s} {res:28s} {"" if again == 1 else "again: " + {2: "second try", 3: "after a restart"}.get(again, "NEVER"):18s} {why}', flush=True)
     for k, v in sorted(tot.items()): print(f'{v:4d} {k}')
-    if not want: json.dump(out, open(os.path.join(run.HERE, '..', 'test', 'block.json'), 'w'), indent=0)
+    F = os.path.join(run.HERE, '..', 'test', 'block.json'); old = json.load(open(F)) if want and os.path.exists(F) else {}       # with names: the other results stay
+    names = {L['name'] for L in languages.ALL}; json.dump({k: v for k, v in {**old, **out}.items() if k in names}, open(F, 'w'), indent=0)

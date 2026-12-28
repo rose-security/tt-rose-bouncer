@@ -1,0 +1,210 @@
+; MIPI SPMI (power management chips in phones): clock from the controller (A), one data wire in both directions, both rest low. B is the target.
+; Start: a pulse on sdata while sclk rests, one clock period high, one low. Then frames, highest bit first, each with an odd parity bit:
+; command frame = 4 bits target address + 8 bits command, data and address frames = 8 bits. Data changes at the rising edge and is read at the falling one.
+; Before the wire changes its owner and at the end comes one clock of "bus park": the owner drives a 0 and lets go.
+; Commands: 010aaaaa write register a, 011aaaaa read register a, 1ddddddd write d into register 0, 0000nnnn and 0010nnnn: write / read n + 1 bytes from
+; an address that follows in its own frame. All others (0x10 reset, 0x11 sleep, 0x12 shutdown, 0x13 wake up ...) are sent without data.
+; Version 2.0 has an acknowledge bit after everything that is not a read: bus park, 1 from the target = received well, bus park. V2 = 0 leaves it out.
+; Not in here: arbitration between several controllers, the commands with 16-bit addresses (0011....).
+; The standard itself is not public. Sources: https://prodigytechno.com/?p=19604 (odd parity, in RFFE),
+; https://raw.githubusercontent.com/torvalds/linux/master/include/linux/spmi.h (commands), https://www.prodigytechno.com/?p=19673 (start, frames),
+; https://patents.google.com/patent/US10521392B2/en (acknowledge). The clock edges and the bus park are those of the sister bus RFFE:
+; https://www.sg-micro.com/rect/assets/1eb0a43e-6296-47f9-8e06-7e027dab9d2a/SGM11112M.pdf, figures 2 and 3
+; A's queue: target address << 4, command, then the address and the data to be written. B's queue: the bytes to be read (else 0xFF).
+; A rule on "target" is the address filter.
+.name SPMI
+.param HALF = 15                ; half a clock period: 2 MHz (allowed: 32 kHz to 15 MHz)
+.param V2 = 1
+.param ODD = 0x80000000
+.pins sclk sdata
+.crc 1 1
+.time h = HALF
+.time gap = HALF * 8
+.tag target 0
+.tag command 1
+.tag address 2
+.tag wdata 3
+.tag rdata 4
+.tag ack 5
+.tag parity 6                   ; wrong parity
+        edge A sclk 0
+        drv A sdata 0
+start:  sys frame clr0 clr1
+        load A fifo wait
+        edge A sdata 1 @gap     ; the start pulse
+        tick @h
+        edge A sdata 0 @h
+        tick @h
+        set crc ODD
+        set l0 4
+s:      edge A sclk 1 @h
+        bit A:sdata
+        edge A sclk 0 @h
+        get A:sdata fold
+        loop l0 s
+        push r0 tag=target
+        load A fifo wait
+        set l0 8
+c:      edge A sclk 1 @h
+        bit A:sdata
+        edge A sclk 0 @h
+        get A:sdata fold
+        loop l0 c
+        push r0 tag=command
+        jr r0 0x80 0x80 none
+        jr r0 0xE0 0x40 regw
+        jr r0 0xE0 0x60 regr
+        jr r0 0xF0 0x00 extw
+        jr r0 0xF0 0x20 extr
+; ---- the command is everything
+none:
+        edge A sclk 1 @h
+        bit A:sdata crc
+        edge A sclk 0 @h
+        get A:sdata crc fold
+        jnot crcok bad
+        set crc ODD
+        jmp fin
+; ---- one byte to a register
+regw:   set l1 1                ; l1 = 2 * number of bytes - 1
+        edge A sclk 1 @h
+        bit A:sdata crc
+        edge A sclk 0 @h
+        get A:sdata crc fold
+        jnot crcok bad
+        set crc ODD
+        jmp wr
+; ---- one byte from a register
+regr:   set l1 1
+        edge A sclk 1 @h
+        bit A:sdata crc
+        edge A sclk 0 @h
+        get A:sdata crc fold
+        jnot crcok bad
+        set crc ODD
+        jmp rd
+; ---- several bytes to an address
+extw:
+        edge A sclk 1 @h
+        bit A:sdata crc
+        get A:sclk crc          ; only a 1 for r0: now r0 = 2 n + 1
+        sys len0
+        edge A sclk 0 @h
+        get A:sdata crc fold
+        jnot crcok bad
+        set crc ODD
+        load A fifo wait
+        sys event
+        set l0 8
+e:      edge A sclk 1 @h
+        bit A:sdata
+        edge A sclk 0 @h
+        get A:sdata fold
+        loop l0 e
+        push r0 tag=address
+        edge A sclk 1 @h
+        bit A:sdata crc
+        edge A sclk 0 @h
+        get A:sdata crc fold
+        jnot crcok bad
+        set crc ODD
+; ---- l1 bytes from the controller
+wr:     load A fifo wait
+        sys event
+        set l0 8
+w:      edge A sclk 1 @h
+        bit A:sdata
+        edge A sclk 0 @h
+        get A:sdata fold
+        loop l0 w
+        push r0 tag=wdata
+        edge A sclk 1 @h
+        bit A:sdata crc
+        edge A sclk 0 @h
+        get A:sdata crc fold
+        jnot crcok bad
+        set crc ODD
+        jlast l1 fin
+        loop l1 w1              ; count down by 2
+w1:     loop l1 wr
+fin:
+        edge A sclk 1 @h        ; bus park: A drives a 0 and lets go
+        drv A sdata 0
+        edge A sclk 0 @h
+        drv A sdata z
+.if V2
+        load B imm=0xFF
+        edge A sclk 1 @h
+        bit B:sdata
+        edge A sclk 0 @h
+        get B:sdata
+        jr r1 1 1 yes
+        push imm=0 tag=ack
+        jmp fin2
+yes:    push imm=1 tag=ack
+fin2:
+        edge A sclk 1 @h        ; bus park: B drives a 0 and lets go
+        drv B sdata 0
+        edge A sclk 0 @h
+        drv B sdata z
+.endif
+        jmp start
+; ---- several bytes from an address
+extr:
+        edge A sclk 1 @h
+        bit A:sdata crc
+        get A:sclk crc          ; only a 1 for r0: now r0 = 64 + 2 n + 1
+        sys len0
+        edge A sclk 0 @h
+        get A:sdata crc fold
+        jnot crcok bad
+        set crc ODD
+        set l0 64               ; take 64 off again. The clock waits a few microseconds
+less:   loop l1 l2
+l2:     loop l0 less
+        load A fifo wait
+        sys event
+        set l0 8
+f:      edge A sclk 1 @h
+        bit A:sdata
+        edge A sclk 0 @h
+        get A:sdata fold
+        loop l0 f
+        push r0 tag=address
+        edge A sclk 1 @h
+        bit A:sdata crc
+        edge A sclk 0 @h
+        get A:sdata crc fold
+        jnot crcok bad
+        set crc ODD
+; ---- l1 bytes from the target
+rd:
+        edge A sclk 1 @h        ; bus park: A drives a 0 and lets go
+        drv A sdata 0
+        edge A sclk 0 @h
+        drv A sdata z
+rb:     load B fifo else=0xFF
+        set l0 8
+r:      edge A sclk 1 @h
+        bit B:sdata
+        edge A sclk 0 @h
+        get B:sdata fold
+        loop l0 r
+        push r1 tag=rdata
+        edge A sclk 1 @h
+        bit B:sdata crc
+        edge A sclk 0 @h
+        get B:sdata crc fold
+        jnot crcok bad
+        set crc ODD
+        jlast l1 rend
+        loop l1 r2
+r2:     loop l1 rb
+rend:
+        edge A sclk 1 @h        ; bus park: B drives a 0 and lets go
+        drv B sdata 0
+        edge A sclk 0 @h
+        drv B sdata z
+        jmp start
+bad:    push imm=0 tag=parity       ; a damaged frame: not another word about the rest
+        jmp start

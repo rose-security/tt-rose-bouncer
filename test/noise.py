@@ -26,5 +26,6 @@ if __name__ == '__main__':
             res.setdefault(a[0], []).append((a[1], a[2], KIND[k], why)); tot[('no spikes' if a[2] == 0 else 'middle' if a[1] else 'one bus', KIND[k])] += 1
             if k == 3 or a[2] == 0 and k: print(f'{a[0]:26s} {"middle" if a[1] else "one bus":8s} run {a[2]}: {KIND[k]}  {why}', flush=True)
     for w in ('no spikes', 'one bus', 'middle'): print(f'{w:10s}', ', '.join(f'{k}: {tot[(w, k)]}' for k in KIND))
-    if not want: json.dump(res, open(os.path.join(run.HERE, '..', 'test', 'noise.json'), 'w'), indent=0)
+    F = os.path.join(run.HERE, '..', 'test', 'noise.json'); old = json.load(open(F)) if want and os.path.exists(F) else {}       # with names: the other results stay
+    names = {L['name'] for L in languages.ALL}; json.dump({k: v for k, v in {**old, **res}.items() if k in names}, open(F, 'w'), indent=0)
     sys.exit(any(tot[(w, 'never')] for w in ('no spikes', 'one bus', 'middle')))

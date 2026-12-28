@@ -1,0 +1,269 @@
+; Caller ID in North America: the telephone exchange (A) sends the number of the caller between the first two rings, B is the telephone.
+; 1200 bit/s in two tones (Bell 202): 1 = 1200 Hz, 0 = 2200 Hz, without a jump of the phase from one bit to the next. One wire: high while the wave is positive.
+; First 300 bits 0 1 0 1 ..., then a long 1, then bytes like on a serial line: a 0, 8 bits, lowest first, a 1. After the last byte a few more 1, then silence.
+; A message, for example: type (0x04), length, month, day, hour, minute, number in ASCII, checksum = two's complement of the sum. The host makes and checks the checksum.
+; How the chip keeps the phase: a bit is 198 steps, half a wave is 99 steps of a 1 or 54 steps of a 0. So a bit can begin at three places in the wave only, and
+; every one has its own piece of program. That works for these two tones and this speed, not for any pair of tones.
+; A step is a whole number of clocks: at 60 MHz speed and tones are 0.2 % too low (1 % is allowed).
+; How a receiver hears a bit: it looks at the wire three times, and again 99 steps later. In a 1 the wire has changed, in a 0 it has not. Two of three decide.
+; Sources: https://www.epanorama.net/documents/telecom/cid_bellcore.html (tones, message), https://www.etsi.org/deliver/etsi_i_ets/300700_300799/30077801/01_60/ets_30077801e01p.pdf
+; and https://www.etsi.org/deliver/etsi_EN/300600_300699/30065901/01.03.01_40/en_30065901v010301o.pdf (the European version: the same frame with 1300 and
+; 2100 Hz, 1 to 10 more 1 at the end), https://en.wikipedia.org/wiki/Bell_202
+; A's queue: bytes, then (1, 0) = the tone stops. If the host is slow, the 1 goes on between two bytes.
+.name Caller ID
+.need CLK <= 60800000           ; the prescaler ends there
+.param SEIZE = 50               ; six bits 0 1 0 1 0 1 each: 300 bits
+.param MARK = 180               ; bits, the long 1
+.param TAIL = 5                 ; bits of 1 behind the last stop bit, so that the end does not spoil the checksum: 1 to 10
+.pins d
+.pre round(CLK/1200/198)-1      ; 198 steps are a bit
+.line table=0x1313 toggle       ; A: piece 0 = the level changes, piece 1 = it changes if the bit is a 0
+.tag start 0                    ; the long 1
+.tag data 1
+.tag end 2                      ; silence
+        jnot roleA rx
+        drv A d 0
+start:  sys frame
+w:      jnot txne w
+        set l1 SEIZE
+        sys event
+s0:
+        bit A:d line=0 @54
+        get A:d line=0
+        bit A:d line=0 @108
+        get A:d line=0
+        bit A:d line=0 @162
+        get A:d line=0
+        tick @198
+        bit A:d line=0 @33
+        get A:d line=0
+        bit A:d line=0 @132
+        get A:d line=0
+        tick @198
+        bit A:d line=0 @18
+        get A:d line=0
+        bit A:d line=0 @72
+        get A:d line=0
+        bit A:d line=0 @126
+        get A:d line=0
+        bit A:d line=0 @180
+        get A:d line=0
+        tick @198
+        bit A:d line=0 @66
+        get A:d line=0
+        bit A:d line=0 @165
+        get A:d line=0
+        tick @198
+        bit A:d line=0 @36
+        get A:d line=0
+        bit A:d line=0 @90
+        get A:d line=0
+        bit A:d line=0 @144
+        get A:d line=0
+        bit A:d line=0 @198
+        get A:d line=0
+        tick @198
+        bit A:d line=0 @99
+        get A:d line=0
+        bit A:d line=0 @198
+        get A:d line=0
+        tick @198 loop l1 s0
+        set l0 MARK
+m:      bit A:d line=0 @99
+        get A:d line=0
+        bit A:d line=0 @198
+        get A:d line=0
+        tick @198 loop l0 m
+        push imm=0 tag=start
+
+; ---- a bit begins when 0 thirds of a half wave have passed
+n0:     jif txne a0
+e0:     bit A:d line=0 @99
+        get A:d line=0
+        bit A:d line=0 @198
+        get A:d line=0
+        tick @198               ; a stop bit, or a pause
+        jmp n0
+a0:     load A fifo rev
+        jif sel0 t0
+        set l0 8
+        bit A:d line=0 @54
+        get A:d line=0
+        bit A:d line=0 @108
+        get A:d line=0
+        bit A:d line=0 @162
+        get A:d line=0
+        tick @198               ; start bit
+        jmp b2
+t0:     set l1 TAIL              ; the end
+x0:     bit A:d line=0 @99
+        get A:d line=0
+        bit A:d line=0 @198
+        get A:d line=0
+        tick @198 loop l1 x0
+        jmp quiet
+b0:     bit A:d line=1 @54
+        get A:d line=1 last
+        jr r0 1 1 o0
+        bit A:d line=0 @108
+        get A:d line=0
+        bit A:d line=0 @162
+        get A:d line=0
+        tick @198 loop l0 b2
+        push r0 rev tag=data
+        jmp e2
+o0:     bit A:d line=0 @99
+        get A:d line=0
+        bit A:d line=0 @198
+        get A:d line=0
+        tick @198 loop l0 b0
+        push r0 rev tag=data
+        jmp e0
+
+; ---- a bit begins when 1 thirds of a half wave have passed
+n1:     jif txne a1
+e1:     bit A:d line=0 @66
+        get A:d line=0
+        bit A:d line=0 @165
+        get A:d line=0
+        tick @198               ; a stop bit, or a pause
+        jmp n1
+a1:     load A fifo rev
+        jif sel0 t1
+        set l0 8
+        bit A:d line=0 @36
+        get A:d line=0
+        bit A:d line=0 @90
+        get A:d line=0
+        bit A:d line=0 @144
+        get A:d line=0
+        bit A:d line=0 @198
+        get A:d line=0
+        tick @198               ; start bit
+        jmp b0
+t1:     set l1 TAIL              ; the end
+x1:     bit A:d line=0 @66
+        get A:d line=0
+        bit A:d line=0 @165
+        get A:d line=0
+        tick @198 loop l1 x1
+        jmp quiet
+b1:     bit A:d line=1 @36
+        get A:d line=1 last
+        jr r0 1 1 o1
+        bit A:d line=0 @90
+        get A:d line=0
+        bit A:d line=0 @144
+        get A:d line=0
+        bit A:d line=0 @198
+        get A:d line=0
+        tick @198 loop l0 b0
+        push r0 rev tag=data
+        jmp e0
+o1:     bit A:d line=0 @66
+        get A:d line=0
+        bit A:d line=0 @165
+        get A:d line=0
+        tick @198 loop l0 b1
+        push r0 rev tag=data
+        jmp e1
+
+; ---- a bit begins when 2 thirds of a half wave have passed
+n2:     jif txne a2
+e2:     bit A:d line=0 @33
+        get A:d line=0
+        bit A:d line=0 @132
+        get A:d line=0
+        tick @198               ; a stop bit, or a pause
+        jmp n2
+a2:     load A fifo rev
+        jif sel0 t2
+        set l0 8
+        bit A:d line=0 @18
+        get A:d line=0
+        bit A:d line=0 @72
+        get A:d line=0
+        bit A:d line=0 @126
+        get A:d line=0
+        bit A:d line=0 @180
+        get A:d line=0
+        tick @198               ; start bit
+        jmp b1
+t2:     set l1 TAIL              ; the end
+x2:     bit A:d line=0 @33
+        get A:d line=0
+        bit A:d line=0 @132
+        get A:d line=0
+        tick @198 loop l1 x2
+        jmp quiet
+b2:     bit A:d line=1 @18
+        get A:d line=1 last
+        jr r0 1 1 o2
+        bit A:d line=0 @72
+        get A:d line=0
+        bit A:d line=0 @126
+        get A:d line=0
+        bit A:d line=0 @180
+        get A:d line=0
+        tick @198 loop l0 b1
+        push r0 rev tag=data
+        jmp e1
+o2:     bit A:d line=0 @33
+        get A:d line=0
+        bit A:d line=0 @132
+        get A:d line=0
+        tick @198 loop l0 b2
+        push r0 rev tag=data
+        jmp e2
+quiet:  push imm=0 tag=end
+        tick @200               ; receivers wait that long for an edge
+        tick @200
+        jmp start
+
+; ---- receivers
+rx:     bit A:d                 ; the middle: pass d on from here on
+        set ltab 0x2020         ; to put a bit into r1. A 1: piece 0 does not change, piece 1 does
+        sys frame line track=d
+hunt:   set l1 12               ; first the long 1: twelve long half waves in a row
+h:      tick @200
+        jif long@200 hunt       ; silence
+        jnot long@77 hunt       ; between 54 and 99
+        loop l1 h
+        push imm=0 tag=start
+idle:   tick @200
+        jif long@200 over
+        jif long@77 idle
+        sys untrack             ; a short half wave: the start bit has begun 36 steps ago, or 54, or 72
+        set l0 8
+        jif long@61 mid
+        tick @135
+        jmp r
+mid:    tick @162
+r:      get A:d @31             ; T = 0 is the start of a bit
+        get A:d @49
+        get A:d @67
+        get A:d @130
+        get A:d @148
+        jr r0 0x1F 0x1C one     ; a 1 for sure, and no edge before step 166: put it into r1 now
+        jr r0 0x1F 0x03 one     ; (in all other cases the next edge of a 1 comes after step 229)
+        get A:d @166
+        jr r0 0x24 0x20 c1
+        jr r0 0x24 0x04 c1
+        jr r0 0x12 0x00 zero
+        jr r0 0x12 0x12 zero
+c3:     jr r0 0x09 0x00 zero
+        jr r0 0x09 0x09 zero
+one:    get B:d line=0
+        get B:d line=0 last     ; the same level twice: a 1
+        jmp nx
+c1:     jr r0 0x12 0x10 one
+        jr r0 0x12 0x02 one
+        jmp c3
+zero:   get B:d line=2 last     ; piece 1 was never seen: a 0, whatever the level is
+nx:     tick @198 loop l0 r
+        push r1 rev tag=data
+        sys track=d
+        tick @200               ; this half wave has begun before I looked
+        jmp idle
+over:   push imm=0 tag=end
+        jmp hunt

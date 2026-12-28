@@ -1,0 +1,116 @@
+; cJTAG (IEEE 1149.7), the two-wire JTAG, format OScan1. A is the debugger, B the chip. The clock TCKC comes from A, the data wire TMSC is used by both.
+; Data changes while the clock is low and is read when it rises. One JTAG clock takes three clocks here: A sends TDI inverted, A sends TMS, B answers with TDO.
+; Escape: A holds the clock high and toggles the data wire. 4 or 5 edges = go offline, 6 or 7 = select, 8 or more = reset. After a reset the chip is offline and does not listen.
+; After "select" come 12 bits, lowest first: 4 bits OAC (C = the two-wire chips), 4 bits EC (8 = start with OScan1), 4 bits CP (check). Then the chip is online.
+; While the clock is high B has to let go of the data wire, and the wire has to keep its level. A real wire has a weak keeper for this. Here A takes the wire over and holds the level.
+; A's queue: (1, n) = escape with n edges; after a select 0x8C and 0x00 (OAC, EC and CP); online: two bytes for 8 JTAG clocks, each byte 4 times TDI and TMS, highest bit first;
+;   offline: any byte is one empty clock. B's queue: one byte of TDO for 8 JTAG clocks, highest bit first. It has to be there in time.
+; Not here: other codes than 8C (the chip stays offline), an escape in the middle of 8 JTAG clocks. CP is reported, not checked: the sources do not agree whether it is 0 or OAC xor EC.
+; Sources (not the standard itself, it is not free): https://kb.segger.com/J-Link:cJTAG_specifics, https://raw.githubusercontent.com/riscv-collab/riscv-openocd/riscv/src/jtag/drivers/ftdi.c,
+;   https://github.com/kuopinghsu/cjtag/blob/main/docs/PROTOCOL.md
+.name cJTAG
+.param HALF = round(CLK/2500000)        ; 1.25 MHz
+.pins tckc tmsc
+.idle1 tckc tmsc
+.line table=0x0F0F              ; inverted, for TDI
+.time h = HALF
+.time online = 65535            ; a mark: 0 = yes, 65535 = no ("the last wait was 0 or longer" is always true)
+.tag escape 0                   ; as many ones as there were edges, at most 8
+.tag code 1                     ; EC and OAC
+.tag check 2                    ; CP, in the upper half of the byte
+.tag in 3
+.tag tdo 4
+        edge A tmsc 1
+        edge A tckc 1
+next:   sys frame clr0          ; the clock is high
+        load A fifo wait
+        sys event
+        jnot roleA c
+        jnot sel0 c             ; a normal byte: the clock falls
+        sys leno
+n1:     jif x.tmsc n2
+        load A imm=0 sel=2      ; the data wire will rise
+        jmp c
+n2:     load A imm=0 sel=3      ; it will fall
+c:      choice A tckc 0 tmsc @h
+        jmp fell                ; the clock fell
+        jmp tog                 ; the data wire rose
+tog:    get A:tckc              ; (or fell.) Each edge puts a 1 into r0
+        jnot roleA c
+        tick keep @h/4
+        loop l1 n1
+        load A imm=0 sel=0      ; enough: now the clock falls
+        jmp c
+fell:   jr r0 0xFF 0 clock
+        push r0 tag=escape
+        set k1 65535
+        jr r0 0xBF 0x3F select
+empty:  edge A tckc 1 @h
+        jmp next
+clock:  jnot long@online empty
+; ---- 8 JTAG clocks. The first falling edge is over
+        load B fifo else=0xFF
+        set l1 2
+p0:     set l0 4
+p:      bit A:tmsc line=0       ; TDI, inverted
+        edge A tckc 1 @h
+        jif roleB g1            ; `get` moves the data of both sides on: B has to keep its TDO bit (crc)
+        get A:tmsc line=0 last
+        jmp g2
+g1:     get A:tmsc line=0 last crc
+g2:     edge A tckc 0 @h
+        bit A:tmsc              ; TMS
+        edge A tckc 1 @h
+        jif roleB g3
+        get A:tmsc
+        jmp g4
+g3:     get A:tmsc crc
+g4:     edge A tckc 0 @h
+        drv A tmsc z
+        bit B:tmsc              ; TDO
+        edge A tckc 1 @h
+        jif roleB g5
+        get B:tmsc crc          ; A has to keep its next bit
+        jmp g6
+g5:     get B:tmsc
+g6:     drv B tmsc z
+        tick keep @h/2
+        jr r1 1 1 p1
+        drv A tmsc 0            ; A holds the wire at its level
+        jmp p2
+p1:     drv A tmsc 1
+p2:     jlast l0 p3
+        edge A tckc 0 @h
+        loop l0 p
+p3:     push r0 tag=in
+        jlast l1 p4
+        loop l1 p5
+p5:     load A fifo wait
+        sys event
+        edge A tckc 0 @h
+        jmp p0
+p4:     push r1 tag=tdo
+        jmp next
+; ---- activation: 12 bits
+select: load A fifo wait rev
+        sys event
+        set l0 8
+        jmp s1
+s:      edge A tckc 0 @h
+s1:     bit A:tmsc
+        edge A tckc 1 @h
+        get A:tmsc
+        loop l0 s
+        push r0 tag=code rev
+        jrn r0 0xFF rev8(0x8C) s2
+        set k1 0
+s2:     load A fifo wait rev
+        sys event clr0
+        set l0 4
+s3:     edge A tckc 0 @h
+        bit A:tmsc
+        edge A tckc 1 @h
+        get A:tmsc
+        loop l0 s3
+        push r0 tag=check rev
+        jmp next

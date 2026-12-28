@@ -1,0 +1,104 @@
+; Closed captions on line 21 of analog television (NTSC, EIA-608): two characters per field. A is the video side, everybody else reads.
+; Wires: "sync" = composite sync (low pulses), "v" = the picture signal behind a comparator, 1 = bright.
+; Line 21 is counted from the vertical sync: 6 short pulses (2.3 us), 6 broad ones (27.1 us), 6 short ones, all half a line apart, then the lines 10, 11, ...
+; with 4.7 us pulses, 63.56 us apart. Line 21 is the 12th of them. In field 2 there is half a line more before the first one, and it is line 284.
+; On the line, 10.5 us after the edge of sync: 7 periods of 503.5 kHz (run-in), two bits 0 and one 1 (start), 2 x 8 bits at 503.5 kbit/s:
+; 7 bits, lowest first, and odd parity.
+; Sources: https://sdkdocs.aja.com/public/ntv2/dev/dc/d45/ancillarydata__cea608__line21_8cpp_source.html (the line),
+; https://patents.google.com/patent/US5506626 (the line, order of bits), https://pub.smpte.org/pub/st170/st0170-2004_stable2010.pdf (sync pulses, table 3)
+; A's queue: two characters per field. The first one with kind 0 = field 1, 1 = field 2. The program makes the parity bits.
+; A makes only the part of a field from the vertical sync to line 21. Receivers also understand the whole picture.
+; Everybody reports the bytes with their parity bit on top, as caption files show them.
+.name Line 21 captions
+.param CELL = round(CLK / 503496)
+.pins sync v
+.idle1 sync
+.crc 1 1
+.time half = CLK * 31.778 / 1000000
+.time hs = CLK * 4.7 / 1000000
+.time broad = CLK * 27.1 / 1000000
+.time run = CLK * 10.5 / 1000000
+.timeout CLK * 15 / 1000000
+.tag field 0                    ; 1 or 2
+.tag first 1
+.tag second 2
+.tag parity 3                   ; the last byte has a wrong parity bit
+start:  sys frame
+        drv A v 0
+        jnot roleA rx
+        load A fifo wait rev
+        set l1 2
+eq:     set l0 6
+e:      edge A sync 0 @half
+        edge A sync 1 keep @(CLK*2.3/1000000)
+        loop l0 e
+        jlast l1 lines
+        set l0 6
+br:     edge A sync 0 @half
+        edge A sync 1 keep @broad
+        loop l0 br
+        loop l1 eq
+lines:  jnot sel0 f1
+        tick @half
+f1:     set l0 11
+        edge A sync 0 @half
+l:      edge A sync 1 keep @hs
+        tick @half
+        edge A sync 0 @half
+        loop l0 l
+        jif sel0 g2
+        push imm=1 tag=field
+        jmp line
+g2:     push imm=2 tag=field
+        jmp line
+; ---- receivers: wait for the broad pulses, then count
+rx:     set k1 T_half * 3 / 2   ; receivers do not need hs. For them it is one and a half half lines
+rx1:    edge A sync 0
+        edge A sync 1
+        jnot long@broad/2 rx1
+r1:     edge A sync 0
+        edge A sync 1 keep
+        jif long@broad/2 r1
+        set l0 5                ; that was the first short one
+r2:     edge A sync 0
+        edge A sync 1 keep
+        loop l0 r2
+        edge A sync 0           ; line 10 or 273
+        jif long@hs two
+        push imm=1 tag=field
+        jmp cnt
+two:    push imm=2 tag=field
+cnt:    set l0 11
+r3:     edge A sync 1 keep
+        edge A sync 0
+        loop l0 r3
+; ---- line 21
+line:   edge A sync 1 keep @hs
+        edge A v 1 tmo @run
+        set l0 6
+k:      edge A v 0 tmo @(CELL//2)
+        edge A v 1 tmo @(CELL-CELL//2)
+        loop l0 k
+        edge A v 0 tmo @(CELL//2)
+        edge A v 1 tmo @(CELL*2) ; the start bit
+        set l1 2
+by:     set crc 0x80000000
+        set l0 7
+b:      tick @CELL
+        bit A:v
+        get A:v fold @(CELL//2)
+        loop l0 b
+        tick @CELL
+        bit A:v crc
+        get A:v crc fold @(CELL//2)
+        jlast l1 b2
+        push r0 rev tag=first
+        load A fifo wait rev
+        jmp chk
+b2:     push r0 rev tag=second
+chk:    jif crcok ok
+        push imm=0 tag=parity
+ok:     loop l1 by
+        tick @CELL
+        drv A v 0
+        jmp start

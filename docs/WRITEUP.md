@@ -31,9 +31,9 @@ All of the Verilog, the tests, the proofs, the tools and these texts were writte
 | **Comparison with a rival, tests on GitHub** | **2 h** |
 | **Together** | **about 19 h** |
 
-The times come from the log of the session, and include waiting for the layout tool. Look at the third line: writing the first chip took 26 minutes, about 2 % of the work. Jane Street saw the same with [their chip puzzle](https://blog.janestreet.com/asic-puzzle-results/), which a new model could solve in half an hour. When the writing is that cheap, the work moves to two other places.
+The times come from the log of the session, and include waiting for the layout tool. Three days later came 44 more languages, for the finished chip, in one afternoon. Look at the third line: writing the first chip took 26 minutes, about 2 % of the work. Jane Street saw the same with [their chip puzzle](https://blog.janestreet.com/asic-puzzle-results/), which a new model could solve in half an hour. When the writing is that cheap, the work moves to two other places.
 
-**Choosing.** The person wrote no code, but chose the goals: many languages, a fast network, a second look at finished work, and a fair comparison with a rival. From these came the 156 language setups, the Ethernet firewall, the proof, and [a duel](COMPARISON.md) on one test bench.
+**Choosing.** The person wrote no code, but chose the goals: many languages, a fast network, a second look at finished work, and a fair comparison with a rival. From these came the many languages, the Ethernet firewall, the proof, and [a duel](COMPARISON.md) on one test bench.
 
 **Checking.** The chip is 2,055 lines of Verilog. The model, the simulators, the tests and the proofs that only check it are about 7,300 lines.
 
@@ -44,7 +44,7 @@ The open-source tools are good, and we replaced none of them. Verilator, Yosys, 
 | The problem | What we built | Result |
 |---|---|---|
 | One more try at the layout's timing costs a full layout: 60 to 85 minutes | [try_repair.py](../tools/try_repair.py) repeats only the last repair step of a finished run, with several settings side by side | about 3 minutes for two variants |
-| A language needs several chips on one bus, each with its own clock | [board.py](../sim/board.py) wires complete chips together, on top of Verilator | all 156 setups, each with three and with five chips, in 2.5 minutes |
+| A language needs several chips on one bus, each with its own clock | [board.py](../sim/board.py) wires complete chips together, on top of Verilator | all 220 setups, each with three and with five chips, in 5 minutes |
 | The proof assumes delays. The layout has delays. No tool compares them | [gate_sta.py](../tools/gate_sta.py) takes the promises from the proof and measures each one in the finished layout | it found two broken promises in a layout without any routing, DRC or LVS error |
 | The layout report counts 424 power errors, because it looks before the power is finished | [power_check.py](../tools/power_check.py) follows the metal to every cell | 174,814 supply pins, all connected |
 | A proof can be blind, like a test | [broken.py](../formal/broken.py) takes one protection out at a time. The proof has to fail | it noticed all 17 |
@@ -65,7 +65,9 @@ An AI is fast, but **the same mind writes the chip and the test, and makes the s
 | Only polite inputs | the proof and the hostile controller | seven holes in the flash gate ([section 7](#7-the-gate-or-what-a-proof-is-good-for)) |
 | The layout does something else than the proof assumes | the proof's promises about delays are measured in the finished layout | two broken promises |
 
-The best example is the blind trial. Five AI sessions that had never seen the chip got the project folder with the manual, and each had to teach it a new language. All five work. Their complaints [changed the manual and the assembler](TRIAL.md#what-it-changed).
+**Judges who never saw the program.** When the chip was finished, four AI sessions taught it 44 more languages, from floppy disks to aircraft radio. Four other sessions were the judges. A judge got the name of a language and a recording of the wires, had to find the published format alone, and was told: if it does not fit, do not bend your reader, report it. In 10 of the first 58 recordings the judge was right, and all our chips were wrong together ([the list](VERIFICATION.md#3-a-look-from-outside)). With one of these mistakes, our debugger would have waited for ever for an answer that a real chip never sends.
+
+Another good example is the blind trial. Five AI sessions that had never seen the chip got the project folder with the manual, and each had to teach it a new language. All five work. Their complaints [changed the manual and the assembler](TRIAL.md#what-it-changed).
 
 ## 5. The idea: every step has an owner
 
@@ -121,7 +123,7 @@ The layout tools had to learn the same lesson. The clock tree tool saw unequal d
 
 | Question | Choices | What we took, and why |
 |---|---|---|
-| How to describe a protocol | fixed blocks (UART, SPI, ...), a small CPU, a state machine per side | a small processor with steps that name their owner. New languages need no new hardware: 86 of the 127 programs were written after version 1 was finished. The cores have changed little since then: a flag for steps that start late, a flag for a full queue between chained cores, and the watch over select and clock wires. No language needed a new instruction |
+| How to describe a protocol | fixed blocks (UART, SPI, ...), a small CPU, a state machine per side | a small processor with steps that name their owner. New languages need no new hardware: 130 of the 171 programs were written after the chip of version 1 was finished, and all of them run on it unchanged. Version 2 only added safety to the cores: a flag for steps that start late, a flag for a full queue between chained cores, and the watch over select and clock wires. No language needed a new instruction |
 | How to keep time | count instructions, or a timer | a timer that starts again at every edge. Nobody has to count instructions, and small delays do not add up |
 | Line codes and checksums | in software, or fixed per protocol | a 16-bit table for line codes, a CRC with any polynomial up to 32 bits, bit stuffing with a setting. These three cover Manchester, NRZI, CAN, USB, HDLC and others without a word about them in the hardware |
 | How many cores | 2 large, 4 small, 8 tiny | 4 with 256 instructions each. The largest program needs 256 words. Four SRAMs fit along two edges of the chip |
