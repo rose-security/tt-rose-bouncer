@@ -57,15 +57,6 @@ Made for the Jane Street x Tiny Tapeout Protocol Emulator competition. 8x4 tiles
 
 How the work was split, and the hours of every step, are in [the story](docs/WRITEUP.md#2-what-is-different-in-2026). The Verilog, the programs, the tools, the tests and these texts were written by Claude (Anthropic) in Claude Code. A person chose the goal, the features and the limits. The model that the chip is compared with was first written from the specification by a separate Claude agent that was told not to open the Verilog; later changes were added to both by the same hand. The strongest checks do not depend on the AI's own opinion: sigrok's decoders, the planted bugs, and the layout tools' own checks. The chip has not been tested on an FPGA board or against real devices.
 
-## Thanks
+## License
 
-Before the design, other public entries of the competition were studied. The code here was written from scratch, but these ideas came from others:
-
-- **[duet-asic](https://github.com/gregorydaley1209/duet-asic):** one program for both sides of a bus.
-- **[tessera](https://github.com/Het-Bhavsar/tessera):** line codes as a 16-bit table.
-- **[pe-asic](https://github.com/Sarkar22/pe-asic):** a path from pin to pin without a flip-flop.
-- **[sangam](https://github.com/Nukebyt/sangam):** changing a bus from the middle.
-- **[tt-polyglot](https://github.com/as5161/tt-polyglot):** SRAM positions and several layout settings. It credits josusanmartin/wirelingo and kdp1965/PRISM for them.
-- **Tiny Tapeout's CMOS5L SRAM example:** power stripes over the memories.
-
-License: Apache-2.0. The SRAM models in `test/sram_model/` are from the IHP Open PDK, also Apache-2.0.
+Apache-2.0. The SRAM models in `test/sram_model/` are from the IHP Open PDK, also Apache-2.0.
