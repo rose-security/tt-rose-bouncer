@@ -6,6 +6,8 @@
 
 **156** tested language setups, a flash firewall at **50 MHz** (about **600 times faster** than the closest rival we found, in the same simulation), and an Ethernet firewall at **100 Mbit/s** in both directions. No forbidden flash command gets through: **proven for every waveform**. ([How we compared](docs/COMPARISON.md))
 
+**[The chip on one simple page](https://rose-security.github.io/tt-rose-bouncer/)**: what it does, eight of its languages, and a memory with and without it.
+
 Made for the Jane Street x Tiny Tapeout Protocol Emulator competition. 8x4 tiles, IHP 130 nm.
 
 ![Block diagram](docs/bouncer.svg)
@@ -39,7 +41,7 @@ Made for the Jane Street x Tiny Tapeout Protocol Emulator competition. 8x4 tiles
 | | |
 |---|---|
 | [docs/info.md](docs/info.md) | what it does, first steps, pins |
-| [docs/WRITEUP.md](docs/WRITEUP.md) | the design story: choices, what went wrong, what we learned |
+| [docs/WRITEUP.md](docs/WRITEUP.md) | the story: one person, one AI, nineteen hours. What we chose, what went wrong, what we learned |
 | [docs/PROGRAMMING.md](docs/PROGRAMMING.md) | write your own language |
 | [docs/TRIAL.md](docs/TRIAL.md) | the blind trial: can a stranger teach the chip a language? |
 | [docs/VERIFICATION.md](docs/VERIFICATION.md) | how it was tested, bugs found, known limits |
@@ -53,7 +55,7 @@ Made for the Jane Street x Tiny Tapeout Protocol Emulator competition. 8x4 tiles
 
 ## Use of AI
 
-The Verilog, the programs, the tools, the tests and these texts were written by Claude (Anthropic) in Claude Code. A person chose the goal, the features and the limits. The model that the chip is compared with was first written from the specification by a separate Claude agent that was told not to open the Verilog; later changes were added to both by the same hand. The strongest checks do not depend on the AI's own opinion: sigrok's decoders, the planted bugs, and the layout tools' own checks. The chip has not been tested on an FPGA board or against real devices.
+How the work was split, and the hours of every step, are in [the story](docs/WRITEUP.md#2-what-is-different-in-2026). The Verilog, the programs, the tools, the tests and these texts were written by Claude (Anthropic) in Claude Code. A person chose the goal, the features and the limits. The model that the chip is compared with was first written from the specification by a separate Claude agent that was told not to open the Verilog; later changes were added to both by the same hand. The strongest checks do not depend on the AI's own opinion: sigrok's decoders, the planted bugs, and the layout tools' own checks. The chip has not been tested on an FPGA board or against real devices.
 
 ## Thanks
 

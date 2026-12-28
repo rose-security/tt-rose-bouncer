@@ -27,6 +27,7 @@ module tb_gate;
   reg base = 0, doze = 0, awake = 1;
   always #8.333 begin base = ~base; if (!base | !doze | cs | awake) clk = base; end
   integer seed, i, j, k, frames, stopped = 0, passed = 0, bad = 0, legal = 0, lost = 0;
+  integer was = 0; reg list;
   real su;                                        // set-up time of the flash
   reg [255:0] allow;
 
@@ -40,14 +41,20 @@ module tb_gate;
   task drop(input integer x); begin for (m = x; m < 7; m = m + 1) q[m] = q[m + 1]; qn = qn - 1; end endtask
 
   // ---- flash
+`ifdef NO_CHIP                                    // the controller goes straight to the flash. The flash has its own random numbers, so the attacks stay the same
+  wire f_cs = cs, f_ck = ck, f_di = di; integer fseed = 1;
+ `define FSEED fseed
+`else
   wire f_cs = uo[4], f_ck = uo[5], f_di = uo[6];
+ `define FSEED seed
+`endif
   integer n = 0; reg [15:0] sh = 0; reg b_di; realtime t_di = 0;
   always @(f_di) t_di = $realtime;
   reg [7:0] f_cmd = 0;
   always @(posedge f_cs) n = 0;
   always @(posedge f_ck) if (f_cs === 1'b0) begin
     // data that moved within the set-up time may be read either way
-    b_di = f_di; if ($realtime - t_di < su) b_di = $urandom(seed);
+    b_di = f_di; if ($realtime - t_di < su) b_di = $urandom(`FSEED);
     sh = {sh[14:0], b_di}; n = n + 1;
     if (n == 8) begin f_cmd = sh[7:0]; `HOLDS if (allow[f_cmd] !== 1'b1) begin bad = bad + 1; if (bad < 9) $display("  the flash holds forbidden command %02x at %0t", f_cmd, $realtime); end end
     if (n == 16 && f_cmd == 8'h20 && sh[7:4] == 4'd0) begin bad = bad + 1; if (bad < 9) $display("  the flash holds an erase in the forbidden part at %0t", $realtime); end
@@ -72,6 +79,7 @@ module tb_gate;
     if (!$value$plusargs("seed=%d", seed)) seed = 1;
     if (!$value$plusargs("frames=%d", frames)) frames = 3000;
     if (!$value$plusargs("su=%f", su)) su = 1.5;
+    list = $test$plusargs("list");
 `ifdef SDF
     $sdf_annotate(`SDF, dut);
 `endif
@@ -101,10 +109,12 @@ module tb_gate;
       #(h);
       if (kind == 0 && rested) begin legal = legal + 1; if (allow[tx[31:24]] && !(tx[31:20] == 12'h200) ? n != 24 : n >= 16) begin lost = lost + 1; if (lost < 9) $display("  legal frame %06x: the flash has %0d bits", tx[31:8], n); end end
       cs = 1; t1 = kind == 1 ? rr(1, 60) : rr(57, 90); rested = t1 > 56; #(t1);
+      if (list && bad != was) $display("BROKEN %0d %0d", k, kind);  was = bad;         // +list: the number of every frame that broke in
     end
 `ifndef GL_TEST
     if (!doze) #200 $display("log: %0d entries, %0d not true, %0d missing; %0d times \"passed\" was taken back by \"bad timing\"", told, lies + open, silent + qn, taken);
 `endif
+    if (list) $display("LAST %0d", seed);                                            // two runs with the same number here had the same attacks
     $display("%0d frames, %0d of them legal: %0d wrong, flash broken into %0d times", frames, legal, lost, bad);
     $finish;
   end

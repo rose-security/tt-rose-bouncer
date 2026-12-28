@@ -1,0 +1,32 @@
+# The website: our page (docs/demo) next to the chip's files for the 3D viewer.
+# Tiny Tapeout's viewer job in gds.yaml puts only its own files there, so this runs again after every build.
+name: pages
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [gds]
+    types: [completed]
+jobs:
+  pages:
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Our page, and the chip files that are online now
+        run: |
+          cp -r docs/demo site
+          for f in tinytapeout.oas tinytapeout.gds gds_render.png; do
+            curl -fsSL --retry 3 -o "site/$f" "https://rose-security.github.io/tt-rose-bouncer/$f?run=$GITHUB_RUN_ID"
+          done
+          ls -l site
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v5

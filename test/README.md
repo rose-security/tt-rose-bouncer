@@ -20,6 +20,7 @@
 | `python3 test/t_chain.py`, `t_first.py`, `t_manual.py` | cores that feed each other, four languages at once, the first steps from `docs/info.md`, the examples from the manual | |
 | `python3 test/noise.py 3 1` | spikes on the wires, then a clean transfer: which languages are right again, and when (3 runs per setup, from seed 1) | |
 | `python3 test/block.py 2` | the middle forbids one byte: what comes through, and does the bus work afterwards (2 bytes per setup) | |
+| `python3 tools/page.py --check` | the [web page](../docs/demo/index.html) shows what the Verilog does: the signals of eight languages, the pulse that is held back, and 1,500 hostile messages to a memory, without the chip and with it | Verilator, Icarus, sigrok-cli |
 | `formal/run.sh 14400` | proofs about the flash gate, at most 14400 seconds each. `python3 formal/broken.py`: the proofs have to notice planted bugs | yosys, sby, yices |
 | `python3 tools/gate_sta.py run-folder` | the timing promises that the proofs need, measured on the layout | a LibreLane run |
 | `python3 tools/power_check.py run-folder` | does power reach every cell and every SRAM in the finished layout? | a LibreLane run |
