@@ -11,7 +11,7 @@ for i in 0 1; do t "chip against model, seed $((s + i))" ./sim/obj_cosim/cosim $
 t "hostile controller, select-wire languages" python3 test/t_break.py 400 "$s"
 t "languages behind transceivers" python3 test/t_xcvr.py
 for x in t_basic t_middle t_firewall t_gate t_host t_late t_first t_manual t_chain t_links; do t $x python3 test/$x.py; done
-command -v iverilog > /dev/null && t "flash gate with real delays, hostile controller" test/t_gate_time.sh
+command -v iverilog > /dev/null && { t "flash gate with real delays, hostile controller" test/t_gate_time.sh; t "web page against the Verilog" python3 tools/page.py --check; }
 for x in rmii_tx rmii_rx rmii_rx_neg duplex firewall tricks man_rx man_tx guard race regs; do t "Ethernet, $x" ./sim/obj_eth/eth $x "$s"; done
 wait
 PART= t "all languages" env PART="$PART" python3 test/run.py                # in every part, each with its own share of the languages
