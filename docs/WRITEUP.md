@@ -1,4 +1,4 @@
-# One person, one AI, nineteen hours
+# Three people, one AI, nineteen hours
 
 The story of this chip: how it was made, what we chose, and what went wrong. For the exact behaviour see [SPEC.md](SPEC.md), for the tests [VERIFICATION.md](VERIFICATION.md). For the short version: [one simple page](https://rose-security.github.io/tt-rose-bouncer/).
 
@@ -33,7 +33,7 @@ All of the Verilog, the tests, the proofs, the tools and these texts were writte
 
 The times come from the log of the session, and include waiting for the layout tool. Three days later came 44 more languages, for the finished chip, in one afternoon. Look at the third line: writing the first chip took 26 minutes, about 2 % of the work. Jane Street saw the same with [their chip puzzle](https://blog.janestreet.com/asic-puzzle-results/), which a new model could solve in half an hour. When the writing is that cheap, the work moves to two other places.
 
-**Choosing.** The person wrote no code, but chose the goals: many languages, a fast network, a second look at finished work, and a fair comparison with a rival. From these came the many languages, the Ethernet firewall, the proof, and [a duel](COMPARISON.md) on one test bench.
+**Choosing.** Three people wrote no code, but chose the goals and looked at the results: many languages, a fast network, a second look at finished work, and a fair comparison with a rival. From these came the many languages, the Ethernet firewall, the proof, and [a duel](COMPARISON.md) on one test bench.
 
 **Checking.** The chip is 2,055 lines of Verilog. The model, the simulators, the tests and the proofs that only check it are about 7,300 lines.
 
@@ -148,4 +148,4 @@ The layout tools had to learn the same lesson. The clock tree tool saw unequal d
 
 ## 11. With more time
 
-A second person's test bench on an FPGA board with real devices; more than four rules per core; quad SPI in the gate; a compiler from sigrok decoders to Rose Bouncer programs.
+A test bench by somebody else on an FPGA board with real devices; more than four rules per core; quad SPI in the gate; a compiler from sigrok decoders to Rose Bouncer programs.
