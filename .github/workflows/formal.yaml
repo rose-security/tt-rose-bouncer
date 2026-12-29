@@ -13,4 +13,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: YosysHQ/setup-oss-cad-suite@v4
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}        # without it GitHub refuses some of the 21 downloads ("rate limit")
       - run: formal/run.sh 7000 ${{ matrix.task }}
