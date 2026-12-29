@@ -43,7 +43,7 @@ Made for the Jane Street x Tiny Tapeout Protocol Emulator competition. 8x4 tiles
 | [docs/info.md](docs/info.md) | what it does, first steps, pins |
 | [docs/WRITEUP.md](docs/WRITEUP.md) | the story: three people, one AI, nineteen hours. What we chose, what went wrong, what we learned |
 | [docs/PROGRAMMING.md](docs/PROGRAMMING.md) | write your own language |
-| [docs/TRIAL.md](docs/TRIAL.md) | the blind trial: can a stranger teach the chip a language? |
+| [docs/TRIAL.md](docs/TRIAL.md) | the blind trial: can an AI session that has never seen the chip teach it a language? |
 | [docs/VERIFICATION.md](docs/VERIFICATION.md) | how it was tested, bugs found, known limits |
 | [docs/COMPARISON.md](docs/COMPARISON.md) | the other entries: a duel, and where they are ahead |
 | [docs/SPEC.md](docs/SPEC.md) | exact behaviour, bit by bit |
@@ -55,8 +55,8 @@ Made for the Jane Street x Tiny Tapeout Protocol Emulator competition. 8x4 tiles
 
 ## Use of AI
 
-How the work was split, and the hours of every step, are in [the story](docs/WRITEUP.md#2-what-is-different-in-2026). The Verilog, the programs, the tools, the tests and these texts were written by Claude (Anthropic) in Claude Code. Three people chose the goal, the features and the limits, and looked at the results. The model that the chip is compared with was first written from the specification by a separate Claude agent that was told not to open the Verilog; later changes were added to both by the same hand. The strongest checks do not depend on the AI's own opinion: sigrok's decoders, the planted bugs, and the layout tools' own checks. The chip has not been tested on an FPGA board or against real devices.
+We let an AI do the work on purpose: we wanted to see what the new models can do in chip design, and where they fail. How the work was split, and the hours of every step, are in [the story](docs/WRITEUP.md#2-what-is-different-in-2026). The Verilog, the programs, the tools, the tests and these texts were written by Claude (Anthropic) in Claude Code. Three people chose the goal, the features and the limits, and looked at the results. The model that the chip is compared with was first written from the specification by a separate Claude agent that was told not to open the Verilog; later changes were added to both by the same hand. The strongest checks do not depend on the AI's own opinion: sigrok's decoders, the planted bugs, and the layout tools' own checks. The chip has not been tested on an FPGA board or against real devices.
 
 ## License
 
-Apache-2.0. The SRAM models in `test/sram_model/` are from the IHP Open PDK, also Apache-2.0.
+Apache-2.0. Reused, also under Apache-2.0: the SRAM models in `test/sram_model/` (IHP Open PDK), the power step for the SRAMs (`odb_stripes.py`, `librelane_plugin_sram_pdn.py`) and `src/pdn_cfg.tcl` (LibreLane). The first lines of each file name its source.

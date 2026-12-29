@@ -23,6 +23,7 @@
 | `python3 tools/page.py --check` | the [web page](../docs/demo/index.html) shows what the Verilog does: the signals of eight languages, the pulse that is held back, and 1,500 hostile messages to a memory, without the chip and with it | Verilator, Icarus, sigrok-cli |
 | `formal/run.sh 14400` | proofs about the flash gate, at most 14400 seconds each. `python3 formal/broken.py`: the proofs have to notice planted bugs | yosys, sby, yices |
 | `python3 tools/gate_sta.py run-folder` | the timing promises that the proofs need, measured on the layout | a LibreLane run |
+| `python3 tools/overlaps.py run-folder` | are all overlaps that Magic counts inside the SRAMs, where the power stripes cross them? | a LibreLane run, PDK |
 | `python3 tools/power_check.py run-folder` | does power reach every cell and every SRAM in the finished layout? | a LibreLane run |
 | `python3 tools/try_repair.py run-folder [KEY=json ...]` | repeats only the last timing repair with other settings, then measures the slow and the fast corner | a LibreLane run |
 | `python3 test/t_basic.py`, `t_middle.py` | UART, SPI, I2C in detail | sigrok-cli |
