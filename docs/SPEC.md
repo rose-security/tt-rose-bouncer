@@ -1,12 +1,10 @@
-# Rose Bouncer: chip specification
+# Rose Bouncer hardware specification
 
-Rose Bouncer is a protocol chip. One program describes a protocol once. The same program can then play either side,
-listen, or **sit in the middle and block what the rules forbid**. A separate fast gate does the same for SPI flash
-commands without waiting for the chip clock.
+Each programmable core executes a protocol description in one of four roles — controller, target, listener or inline relay. Filtering takes effect at the point selected by the program. The [SPI flash gate](#9-the-gate) and [Ethernet block](#11-ethernet) implement separate filtering paths.
 
-This file is the contract. The RTL (`src/`), the reference model (`model/`) and the assembler (`tools/`) are written
-from it separately. "Cycle" means one `clk` cycle. "x := y" means register x takes y at the clock edge that ends the
-cycle, so the new value is visible in the next cycle. All arithmetic is unsigned.
+This specification defines the behaviour of the [RTL](../src/), [reference model](../model/) and [assembler](../tools/basm.py). The [verification report](VERIFICATION.md#1-reference-model) describes their development and comparison.
+
+A cycle is one `clk` period. The notation `x := y` means that register x captures y at the clock edge ending the cycle. The new value is visible in the following cycle. All arithmetic is unsigned.
 
 ## 1. Pins
 
@@ -118,7 +116,7 @@ complete, and until the program has judged it. If bo != O the data comes from th
 - far first, EDGE v = 0: when the near value = 0: drive 0 on both sides, dir[p] := 0, done.
 - far first, EDGE v = 1: when tgo: release the far side, dir[p] := 0; if also the far value = 1: release the near side; if also the near value = 1: done.
 
-**Guarded pins.** guard[p] = 1 (PINS[12+p]) says: this wire belongs to the controller, and nobody may move it unseen. Pin 0 is meant to be the select wire, the others are clocks. The rules hold in
+**Guarded pins.** guard[p] = 1 (PINS[12+p]) enables transition monitoring on a controller-driven signal. Pin 0 is meant to be the select wire, the others are clocks. The rules hold in
 every role but A, always on the X side, while the core executes. "Rests" = has its idle level. A pin "moves" in a cycle where lx[p] != lxp[p].
 1. A guarded pin moves and the instruction of this cycle does not look at it: a **hit**. EDGE looks at p; CHOICE looks at p, and also at q if p does not have its value yet (both only with O = A or ANY);
    `frame` looks at all pins if guard[0] = 1. Pins 1 to 3 may move while the select wire rests (guard[0] = 1, and pin 0 rests now and rested in the cycle before).
@@ -263,7 +261,7 @@ How a frame passes. "Cell" is the delay of one delay cell, 0.25 to 0.6 ns depend
 - sck to the flash is sck 6 cells later, through one clock-gate cell. In these 6 cells the latch closes and the next clock pulse is judged. The counters run on the same clock, about 2.5 cells later.
 - miso passes straight back. For reading, the flash's answer comes back later: the gate adds about 5 ns in total (typical; 3 ns fast, 8 ns slow). At 50 MHz a clock pulse is 10 ns long, so a fast controller has to sample miso later than usual. Many have a setting for this.
 
-A controller that keeps to the data sheets of flash chips is never stopped. It has to give: cs_n high for three edges of clk and 6 ns more (56 ns at 60 MHz), cs_n low 6 ns before the first rising edge of sck, mosi steady 2 ns before the rising edge, sck low and high for 8 ns or more each (up to 50 MHz).
+To avoid timing rejection, hold cs_n high for three clk edges plus 6 ns (56 ns at 60 MHz) and assert it at least 6 ns before the first rising edge of sck. Keep mosi stable for 2 ns before each rising edge and both sck phases at least 8 ns long. The maximum supported frequency is 50 MHz. See the [timing assumptions and device constraints](VERIFICATION.md#4-flash-gate).
 
 **Bad timing** stops the frame until the next pause, and is logged once with verdict 3. It is one of these: a pause that was too short; a clock pulse that the gate has counted but that is not on the flash's clock wire; a pulse that was too short; a first pulse too soon after cs_n; mosi that was not steady while the command or the checked address byte came in. If the last clock pulse of an allowed command is itself the bad one, the log first says "passed" and then, with the same command, verdict 3: the flash did not get this command. A command that the flash holds is always in the log, as long as the log is not full.
 `formal/gate.v` proves, for any signal on the three wires in steps of one delay cell, that the flash never holds a complete forbidden command. It assumes a flash that reads a bit correctly if mosi has been steady for 6 cells before the clock edge (1.5 ns when the chip is cold and fast, 3.6 ns when it is hot and slow). The promises about delays that the proof needs are checked in the finished layout by `tools/gate_sta.py`.
@@ -304,7 +302,7 @@ The write pointer moves when the whole frame is there. A frame that does not fit
 
 **Firewall** (CTRL[3] with RMII): everything that comes in on X goes out on Y and the other way round, 5 clocks (100 ns) later from pin to pin, bit by bit, without storing the frame. The 16 rules of the four cores (space 1, registers 8-11) judge the bytes 0..58 of each frame.
 A core's four rules see 16 bytes: tag = byte number - base of this core in WIN, for the directions that are enabled there. The meaning of the rules is the same as in PUSH: one hit of a deny rule stops the frame, and so does a byte whose tag has allow rules when none hits. Allow rules work together within one core.
-A stopped frame ends at once. It is always shorter than 64 bytes, so every receiver must throw it away. The host can watch one port at the same time (receive on): it gets the whole frame, also of a stopped one, with header bit 29.
+A rejected frame ends before 64 bytes. The downstream receiver can observe the prefix and should discard the short frame. With reception enabled, the host can monitor one port and receive the full original frame. Header bit 29 indicates a rejected frame.
 The firewall also stops every frame whose preamble holds anything but 01 dibits before 11, or whose 11 comes in the first half of a nibble. Otherwise another receiver could see the start of the frame at another place than the firewall.
 
 ## 12. The guard: only checked programs may start
@@ -312,14 +310,14 @@ Register 6 write: {arm[31], core[9:8], words[7:0]}: check the program of `words`
 CRC over all bytes including it gives the usual constant: `byte-swapped zlib.crc32(program)`. The check takes 16 clocks per word. Ignored while the sender is busy. With words = 0 nothing is checked: this is the way to set `arm` alone.
 Register 6 read: {armed[31], busy[8], refused[7:4], pass[3:0]}.
 
-pass[core] := 1 if the checksum is right, nobody wrote into this core's memory during the check, and the program has a sound shape:
+pass[core] := 1 if the checksum matches, no writes occurred to this core’s memory during validation and all of the following conditions hold.
 1. it has at least one word, and every op is 0..11;
 2. every jump target (EDGE and TICK with lp = 1 or 2, JMP, JR) is smaller than `words`;
 3. a CHOICE has at least three words after it, and p and q are different;
 4. the last word is JMP with cond = 0 and inv = 0, or a SYS with halt.
 
-So a checked program can never leave itself. pass[core] := 0 at every write into the memory of this core, by the host or the Ethernet receiver, and at the start of a check. arm = 1 cannot be taken back except by a reset.
-While armed, a run bit only goes from 0 to 1 if pass = 1. A refused start sets refused[core]; a write to register 6 clears refused.
-The guard finds programs that were damaged on the way or written wrongly. It is not a signature: somebody who controls the host can compute the checksum of any program.
+These constraints keep control flow within the checked program. Starting a check or writing to the core’s memory from the host or Ethernet receiver clears pass[core]. Once armed, the guard remains active until reset.
 
-Together with strict instructions (section 3) this gives two promises: a program that runs is the one that was checked, and a program that misses its time lets go of the wires.
+While armed, a run bit may transition from 0 to 1 only if pass = 1. A refused start sets refused[core]. A write to register 6 clears refused.
+
+The guard checks program integrity and structure. A host that can replace the program can also compute a matching checksum, so the guard provides no authentication. Strict instructions (section 3) handle missed deadlines separately by stopping the core and releasing the pins.
