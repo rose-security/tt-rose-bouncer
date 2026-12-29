@@ -1,7 +1,7 @@
 # Tiny Tapeout project information
 project:
   title:        "Rose Bouncer"
-  author:       "Rose Security"
+  author:       "Rose Labs"
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
   description:  "One program plays every role on a bus, and a gate blocks forbidden flash commands at the bus clock"
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
