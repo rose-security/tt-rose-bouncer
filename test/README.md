@@ -1,38 +1,73 @@
-# Tests
+# Running the tests
 
-| Command | What it does | Needs |
+Run commands from the repository root. The [verification report](../docs/VERIFICATION.md) explains the scope and results of each check. The [report index](../docs/results/README.md) links to the recorded tool output.
+
+## Documentation and examples
+
+The board simulator requires Python 3, Make, Verilator and a C++17 compiler. Build it once before running the simulation examples.
+
+```sh
+make -C sim board
+python3 test/t_first.py
+python3 test/t_manual.py
+python3 test/t_links.py
+```
+
+- `t_first.py` exercises the host library and the UART and flash gate register sequences in the [datasheet](../docs/info.md).
+- `t_manual.py` assembles the [programming guide](../docs/PROGRAMMING.md) examples and compares the sensor transaction against its published waveform.
+- `t_links.py` checks local Markdown links and heading references. It needs only Python.
+- `python3 tools/page.py --check` compares the [demo](../docs/demo/index.html) with fresh simulation output for eight protocol waveforms, the suppressed clock pulse and 1,500 flash transfers with and without the gate. It also requires Icarus Verilog and sigrok-cli.
+
+## Protocol and interface tests
+
+These commands use the board simulator. Install sigrok-cli for tests that decode protocol traces.
+
+| Command | Coverage |
+|---|---|
+| `python3 test/run.py` | All configurations on a shared bus and with an inline relay |
+| `test/old_chip.sh` | Current suite against the first RTL revision. Requires Git history. |
+| `SEED=7 python3 test/run.py` | Alternate initial state, clock offsets and phases. Use `MHZ=80` for an 80 MHz clock. |
+| `python3 test/t_basic.py` and `python3 test/t_middle.py` | Detailed UART, SPI and I²C checks |
+| `python3 test/t_firewall.py` | I²C filtering measured at the target pins |
+| `python3 test/t_gate.py` | SPI flash gate with a flash device model |
+| `python3 test/t_host.py` | Random host port bursts |
+| `python3 test/t_late.py` | Deadline enforcement on instructions marked `!` |
+| `python3 test/t_break.py 400 1` | Malformed frames on select-based protocols (400 frames per configuration, seed 1). See the [target-side failure criterion](../docs/VERIFICATION.md#5-inline-filtering). |
+| `python3 test/t_xcvr.py 70` | CAN, CAN FD, LIN, K-line and J1708 with 70 ns of transceiver delay per direction |
+| `python3 test/t_chain.py` | Chained cores and four concurrent protocols |
+| `python3 test/noise.py 3 1` | Recovery after signal spikes, three runs per configuration starting at seed 1 |
+| `python3 test/block.py 2` | Delivery and recovery after blocking one byte at a time, two byte selections per configuration |
+| `python3 test/progmut.py 2 7 5` | Detect shared program errors by injecting two changes per configuration, seed 7, five workers |
+
+To add configurations, place `lang_<group>.py` next to `languages.py`. The runner discovers these files automatically. See `lang_readers.py` for waveform decoders and the [programming guide](../docs/PROGRAMMING.md#testing-a-new-language) for a worked example.
+
+## RTL and formal verification
+
+| Command | Coverage | Requirements |
 |---|---|---|
-| `cd test && make -B` | the Tiny Tapeout test on the RTL (Icarus, unknown and floating values) | cocotb, Icarus |
-| `cd test && make -B GATES=yes` | the same test on the finished netlist (`gate_level_netlist.v`) | + PDK |
-| `make -C sim cosim && sim/obj_cosim/cosim 1 800 4000` | random programs: chip against the model, every clock | Verilator |
-| `make -C sim board && python3 test/run.py` | all languages, three and five chips on a bus | + sigrok-cli |
-| `test/old_chip.sh` | puts the chip of version 1 (from the git history) under all languages of today: do the languages that came later run on it? | git history |
-| `SEED=7 python3 test/run.py` | the same with other power-up values, clock errors and phases; `MHZ=80` for a faster clock | |
-| `python3 test/progmut.py 2 7 5` | puts mistakes into the programs (2 per setup, seed 7, 5 jobs), the same for all chips, and checks that somebody notices | |
-| `python3 test/t_firewall.py` | I2C firewall, judged on the target's wires | |
-| `python3 test/t_gate.py` | flash gate with a model of a flash chip | |
-| `python3 test/t_host.py` | host port, random bursts | |
-| `make -C sim eth && sim/obj_eth/eth firewall 1` | Ethernet. Other tests: `rmii_tx rmii_rx rmii_rx_neg duplex tricks latency man_tx man_rx man_sweep guard race regs`; the number is the seed | Verilator |
-| `python3 test/t_late.py` | steps marked `!` never start late | |
-| `python3 test/t_break.py 400 1` | a hostile controller breaks frames on languages with a select wire (400 frames per setup, seed 1); nothing forbidden may reach the target | |
-| `test/t_gate_time.sh` | flash gate with real delays against a hostile controller. `NL=netlist SDF=delays PDK_ROOT=...`: the same on the finished layout with the delay of every wire (`tools/plainnames.py` makes both files readable for Icarus) | Icarus |
-| `python3 test/t_xcvr.py 70` | CAN, CAN FD, LIN, K-line and J1708 behind transceivers that answer 70 ns late in each direction | |
-| `python3 test/t_chain.py`, `t_first.py`, `t_manual.py` | cores that feed each other, four languages at once, the first steps from `docs/info.md`, the examples from the manual | |
-| `python3 test/noise.py 3 1` | spikes on the wires, then a clean transfer: which languages are right again, and when (3 runs per setup, from seed 1) | |
-| `python3 test/block.py 2` | the middle forbids one byte: what comes through, and does the bus work afterwards (2 bytes per setup) | |
-| `python3 tools/page.py --check` | the [web page](../docs/demo/index.html) shows what the Verilog does: the signals of eight languages, the pulse that is held back, and 1,500 hostile messages to a memory, without the chip and with it | Verilator, Icarus, sigrok-cli |
-| `formal/run.sh 14400` | proofs about the flash gate, at most 14400 seconds each. `python3 formal/broken.py`: the proofs have to notice planted bugs | yosys, sby, yices |
-| `python3 tools/gate_sta.py run-folder` | the timing promises that the proofs need, measured on the layout | a LibreLane run |
-| `python3 tools/overlaps.py run-folder` | are all overlaps that Magic counts inside the SRAMs, where the power stripes cross them? | a LibreLane run, PDK |
-| `python3 tools/power_check.py run-folder` | does power reach every cell and every SRAM in the finished layout? | a LibreLane run |
-| `python3 tools/try_repair.py run-folder [KEY=json ...]` | repeats only the last timing repair with other settings, then measures the slow and the fast corner | a LibreLane run |
-| `python3 test/t_basic.py`, `t_middle.py` | UART, SPI, I2C in detail | sigrok-cli |
-| `python3 -I tools/cdc.py netlist.nl.v` | every place where two clocks meet, on the netlist after synthesis | a LibreLane run |
-| `python3 test/t_links.py` | do all links in the documents lead somewhere? | |
-| `test/all.sh` | everything that needs no layout, all parts side by side; the Tiny Tapeout test only if cocotb is there. `PART=2/3 test/all.sh`: the second third, GitHub runs three parts at once | |
-| `PDK_ROOT=... test/layout.sh run-folder` | everything that needs the finished layout, in one go: violations, the two clocks, the delays that the proof needs, the power connections, the Tiny Tapeout test on the netlist, the hostile controller in three corners | a LibreLane run, cocotb, Icarus |
-| `python3 test/mutants.py 90 12 4` | plants 90 bugs, one at a time (seed 12, 4 jobs), and checks that a test fails. A fourth word picks the part: `core`, `edge` or `eth` | |
+| `cd test && make -B` | Tiny Tapeout RTL tests, including unknown and floating values | cocotb, Icarus |
+| `make -C sim cosim && sim/obj_cosim/cosim 1 800 4000` | Cycle-by-cycle RTL comparison with the reference model | Verilator |
+| `make -C sim eth && sim/obj_eth/eth firewall 1` | Ethernet forwarding and filtering with seed 1 | Verilator |
+| `test/t_gate_time.sh` | Malformed flash transfers with simulated cell delays | Icarus |
+| `formal/run.sh 14400` | Flash gate formal tasks with a 14,400-second timeout per task | Yosys, sby, Yices |
+| `python3 formal/broken.py` | Check that the proofs detect injected gate faults | Yosys, sby, Yices |
+| `python3 test/mutants.py 90 12 4` | Apply 90 individual RTL mutations, seed 12, four workers. Optionally select `core`, `edge` or `eth` as the fourth argument. | Simulation tools |
 
-More languages: put a file `lang_<group>.py` next to `languages.py`. It is loaded by itself. `lang_readers.py` holds the independent readers for languages that sigrok does not know.
+For the Ethernet binary, replace `firewall` with `rmii_tx`, `rmii_rx`, `rmii_rx_neg`, `duplex`, `tricks`, `latency`, `man_tx`, `man_rx`, `man_sweep`, `guard`, `race` or `regs`.
 
-What was found with them: [docs/VERIFICATION.md](../docs/VERIFICATION.md).
+`test/all.sh` runs the suite that does not require a routed layout. The Tiny Tapeout test runs when cocotb is available. CI divides the suite into three jobs. Use `PART=2/3 test/all.sh` to run the second group.
+
+## Netlist and layout checks
+
+Replace `run-folder` with a LibreLane run directory. Set `PDK_ROOT` to the local PDK installation for the netlist tests.
+
+| Command | Coverage |
+|---|---|
+| `cd test && make -B GATES=yes` | Tiny Tapeout tests on `gate_level_netlist.v` with cocotb, Icarus and the PDK |
+| `python3 -I tools/cdc.py netlist.nl.v` | Clock domain crossings in the synthesised netlist |
+| `python3 tools/gate_sta.py run-folder` | Physical delay bounds required by the flash gate proof |
+| `python3 tools/overlaps.py run-folder` | Locations of Magic overlaps relative to the SRAMs and power stripes |
+| `python3 tools/power_check.py run-folder` | Final connectivity of standard cell and SRAM power pins |
+| `python3 tools/try_repair.py run-folder [KEY=json ...]` | Repeat the final timing repair with different settings and evaluate the slow and fast corners |
+| `NL=netlist.nl.v SDF=file.sdf test/t_gate_time.sh` | Flash transfers with extracted delays. `tools/plainnames.py` prepares the netlist and delay file for Icarus. |
+| `test/layout.sh run-folder` | Layout metrics, clock crossings, delay bounds, power connectivity, netlist checks and flash transfers at three corners. Check the log for skipped tests when dependencies are missing. |

@@ -1,14 +1,14 @@
-# Writing a program
+# Protocol programming guide
 
-One text file describes one language. The same file runs as sender, receiver, listener and middle. The rule to remember:
+A single `.bn` file describes a transaction from both endpoints’ perspectives. The host selects the core’s role at load time. The same program can act as controller, target, listener or inline relay.
 
-> **Name who does it, not what this chip does.** "A pulls the clock low" is true on every chip on the bus.
+For each signal change, name the endpoint that drives it. In `edge A scl 0`, A pulls the clock low. The other roles observe or relay that transition.
 
-Contents: [an example](#an-example-from-start-to-end) - [time](#time) - [instructions](#instructions) - [first lines of a program](#first-lines-of-a-program) - [line codes](#line-codes) - [rules](#rules) - [broken frames](#broken-frames) - [cores that work together](#cores-that-work-together) - [mistakes](#mistakes-that-are-easy-to-make) - [testing](#testing-a-new-language)
+[Worked example](#an-example-from-start-to-end) · [Timing](#time) · [Instructions](#instructions) · [Directives](#first-lines-of-a-program) · [Line codes](#line-codes) · [Rules](#rules) · [Broken frames](#broken-frames) · [Multiple cores](#cores-that-work-together) · [Common mistakes](#mistakes-that-are-easy-to-make) · [Testing](#testing-a-new-language)
 
 ## An example from start to end
 
-A small sensor with two wires. A asks with one byte, B answers with one byte. The clock always comes from A.
+In this two-wire example, controller A supplies the clock and sends a one-byte request. Sensor B replies with one byte.
 
 ```asm
 .name Sensor
@@ -90,7 +90,7 @@ The timer starts again at every *event*: a finished `edge`, `tick` or `choice`, 
 | `jmp lab`, `loop l0 lab`, `jlast l0 lab` | jump; count down and jump until 0; jump only in the last round |
 | `jif condition lab`, `jnot condition lab` | see below |
 | `jr r0 mask value lab`, `jrn ...` | jump if the bits of the register under the mask are equal to value (`jrn`: are not). It sees the low 8 bits of the register |
-| `drv O pin 0\|1\|z [solo] [@t]` | O sets a pin and nobody waits for it. `z`: let go. `solo`: the middle does not follow |
+| `drv O pin 0\|1\|z [solo] [@t]` | O sets the pin. Other roles advance without waiting. `z` releases the pin. `solo` disables relaying for this action. |
 | `set reg value` | `l0 l1` loop counters (1 to 256), `crc`, `tmo`, `pre`, `k0`-`k3` (the four `.time` constants) |
 | `sys ...` | one or more of the words below, all in one clock |
 
@@ -203,7 +203,7 @@ ok:     tick @bt
 | `.line ...` | see [line codes](#line-codes) |
 | `.crc width polynomial` | checksum, highest bit first. Bytes that go lowest bit first use `load ... rev` and `push ... rev`. `set crc CRCONES` starts with all ones |
 | `.takeover` | middle: after a rule has stopped a frame, this core becomes the controller on the target's side and ends the transfer there |
-| `.guard select clock ...` | nobody but the controller's own core may miss a move of these wires, see [broken frames](#broken-frames). The select wire is the first pin |
+| `.guard select clock ...` | Monitor transitions in all roles except controller A. List the select pin first. See [broken frames](#broken-frames). |
 | `.need condition` | refuse to assemble otherwise, for example `.need CLK == 60000000` |
 | `.if expr`, `.else`, `.endif` | leave lines out |
 
@@ -248,38 +248,30 @@ b:      bit A:d line=0
 
 ## Rules
 
-`push` compares the byte with the core's four rules (label, mask, value, allow or deny). A deny rule that fits, or allow rules for this label of which none fits, make the byte forbidden. Then:
+Each `push` checks the byte against up to four rules. A rule matches a label and a masked byte value. A matching deny rule rejects the byte. If the label has any enabled allow rules, at least one must match. The response depends on the core’s role.
 
-- **target:** it becomes a listener until the frame ends. This is the address filter.
-- **listener:** the report is marked.
-- **middle:** both sides are cut apart until the next `sys frame`. With `.takeover` the program then ends the transfer on the target's side in the proper way.
+- **Target** switches to listening until the frame ends. This enables address filtering.
+- **Listener** marks the report as a rule violation.
+- **Middle** isolates the two bus segments until the next `sys frame`. With `.takeover` the program can terminate the transfer on the target side.
 
-Ask early. A `push ... check` before the last clock edge of a byte stops the byte before it is complete (`i2c.bn`: `jlast l0 aj`). In SPI there is no such place: the byte is complete at its last clock edge.
-So a rule in an SPI program stops what follows a forbidden command, but not a command that works all alone, like `06`. For flash chips use the flash gate: it decides before the last clock edge.
+Place `push ... check` before the receiver acts on the byte. For an I²C write, [the I²C program](../programs/i2c.bn) uses `jlast l0 aj` to check the value before forwarding the final clock edge. In ordinary SPI, that edge also completes the byte at the target. A rule can stop subsequent data, but a one-byte command such as `0x06` can still take effect. For SPI flash, the [dedicated gate](SPEC.md#9-the-gate) can suppress the eighth clock pulse.
 
 ## Broken frames
 
-A firewall and the device behind it must agree where a frame starts. An attacker tries to break that: he ends a frame in the middle of a byte, and the device starts again at bit 0 while your program still waits
-for bit 5. From then on the program reads other bytes than the device.
+An inline filter and the target need to agree on frame boundaries. If a controller deselects the target partway through a byte, the target may restart at bit zero while the program still expects bit five. The filter would then decode different bytes from the target.
 
-**With a select wire:** write `.guard cs sck` below `.pins`. The hardware then watches the wires all the time:
+**Protocols with a select line.** Add `.guard cs sck` below `.pins`. The hardware checks for unexpected select and clock transitions, including selection with an active clock. In the middle role it also checks for data changes between the sampling edge and `get`. On a violation the relay isolates the segments and the program restarts. A guarded `sys frame` waits for select to return to its idle state on the receiving side.
 
-- `cs` or `sck` moves while your program looks elsewhere, or `cs` starts a frame while `sck` is not at rest: the frame is broken.
-- A bit has moved between the clock edge and your `get`: the frame is broken (middle only).
-- After that the middle has cut the wires, and in every role the program starts again at line 1. `sys frame` then waits until `cs` rests.
+1. Use `edge` or `choice` to observe each expected transition of `cs` and `sck`. Declare idle-high signals with `.idle1`.
+2. Start each frame with `sys frame` and initialise any state left by an interrupted frame. For example, [dual SPI](../programs/spi_dual.bn) uses `set l1 2`.
+3. On an invalid frame, branch to `sys frame` to stop relaying it.
+4. Follow the device’s framing rules. For example, a Microwire memory ignores zeros before the start bit, so its program must do the same.
 
-What your program has to do:
+**Protocols without a select line.** Check for start and stop conditions at every clock, as in `i2c.bn`.
 
-1. Look at every edge of `cs` and `sck` with `edge` or `choice`. Give wires that rest high to `.idle1`.
-2. Have `sys frame` at the start of every frame, and set everything that a broken frame could have left behind (`spi_dual.bn`: `set l1 2`).
-3. If a frame is not what you expect, jump to `sys frame`. The middle cuts it off.
-4. Read the data sheet as an attacker: what does the device ignore? A Microwire memory ignores zeros before the start bit, so the program has to do the same.
+**Shift registers.** Devices such as the 74HC595, MAX7219 and TLC5620 retain the final bits before the latch pulse regardless of how many bits preceded them. Filtering can catch accidental errors here but cannot enforce a security boundary.
 
-**Without a select wire:** look for the start and stop marks at every clock, as `i2c.bn` does.
-
-**Shift registers** (74HC595, MAX7219, TLC5620) keep the last bits before the latch pulse, however many came before. A rule on such a line protects against mistakes, not against an attacker.
-
-`test/t_break.py` attacks the nine setups with `.guard`. Add your program there.
+For a new program using `.guard`, add a case to [the malformed-frame tests](../test/t_break.py). See [what these tests measure](VERIFICATION.md#5-inline-filtering).
 
 ## Cores that work together
 
@@ -296,14 +288,14 @@ chip.load(1, program('uart', BAUD=1000000), 'A', {'d': 1})                 # rep
 chip.start(0, 1)
 ```
 
-A core that sends reports its own bytes as well. If nobody reads them, switch them off: `chip.write(1, core << 8 | 3, 0)`. `test/t_chain.py` has more: I2C to serial, serial to an LED strip.
+A transmitting core also reports its own bytes. Use `chip.write(1, core << 8 | 3, 0)` to disable unused reports. See `test/t_chain.py` for examples that connect I²C to a serial link and a serial link to an LED strip.
 
 Cores that share no wires do not disturb each other. In the same test one chip speaks UART, SPI, I2C and 1-Wire at the same time, and a second chip answers in all four.
 
 ## Mistakes that are easy to make
 
 1. At the start of a program use `edge A clk 0`, not `drv`. A wire without a resistor can rest at any level, and receivers would start on it.
-2. On open-drain wires add `edge X p 1 keep` before the next falling edge. The wire rises slowly. Before the other side starts to pull, wait until the wire is really high, or the middle sees an edge that nobody made.
+2. On open-drain wires add `edge X p 1 keep` before the next falling edge. The wire rises slowly. Wait for the line to reach its high level before the next driver pulls it low. Otherwise the relay may detect a spurious edge.
 3. Look at the stop bit before you wait for the next start bit.
 4. Do not load one more byte in the last round of a loop. `jlast` jumps out earlier.
 5. If the direction changes on a wire that is not open drain, release the first side with `drv A pin z`. The middle needs this to turn around. If that is not enough (B gives the wire back to A), `sys release` lets go on every chip.
@@ -336,7 +328,7 @@ The words of a test entry `L(name, program, microseconds, want, a=, b=, ...)`:
 | `params`, `title`, `step` | settings of the program; name in the table; how often the test looks at the chips, in microseconds (slow languages: 100) |
 | `down`, `rise` | wires that rest low; wires with a pull-up that rise slowly, `{wire: nanoseconds}` |
 | `rules` | `{1: [('allow', 'addr', 0xA0, 0xFE)]}`: chip number (0 A, 1 B, 2 listener, 3 listener on the left, 4 middle), then label, value, mask |
-| `alias`, `mute`, `ignore`, `quiet` | a listener has another label for the same byte; a role that leaves labels out; labels that nobody compares; chips that report nothing |
+| `alias`, `mute`, `ignore`, `quiet` | listener label mapping, role-specific omissions, labels excluded from comparison and chips without reports |
 | `norm` | for measured times: `{label: (divide by, add)}` |
 | `sigrok` | `('i2c:scl={scl}:sda={sda}', 'i2c', ['Start', ...])`: decoder with its settings and wires; which of its messages (`sigrok-cli -A`); what it must say. A list must fit exactly. A tuple only has to be contained in it. A function decides itself. `None` prints the messages and accepts everything: only for a first look. sigrok looks at every nanosecond: a frame of a slow language takes it 20 seconds or more, so keep the example short |
 | `check` | your own reader: a function that gets the wires' edges |
