@@ -1,18 +1,18 @@
 # Protocol implementation trial
 
-Five new protocol programs ran on the existing RTL without hardware changes. The trial evaluated whether the specification, programming guide and tools provided enough information to implement a protocol without referring to the RTL or existing examples.
+Five new protocol programs passed all 88 simulation runs on the existing RTL.
 
 ## Method
 
-Each of five separate Claude Opus 5.6 sessions received one protocol assignment, the [programming guide](PROGRAMMING.md), the [specification](SPEC.md), the assembler, the simulator and the test harness. The sessions had no access to the project’s RTL, existing programs, other protocol tests or development notes. They could consult external protocol references and sigrok decoder source.
+Five Claude Opus 5.6 sessions each implemented one protocol using the [programming guide](PROGRAMMING.md), [specification](SPEC.md), assembler, simulator and test harness. Each had access to protocol references and sigrok decoder source. The trial excluded the project RTL, existing programs, other protocol tests and development notes.
 
-The selection procedure was fixed before the draw.
+The trial used a predetermined selection rule.
 
 1. Identify data-carrying protocols with a sigrok decoder, at most four wires and no existing program. Seven qualified — `dsi`, `em4305`, `maple_bus`, `ook_oregon`, `parallel`, `sda2506` and `t55xx`.
 2. Sort by the SHA-256 digest of each name followed by the version 1 commit ID (`9493fb0047a746f4e8214cd3d71d4ec14e05c3fa`).
 3. Assign the first five protocols, one per session.
 
-After implementation, [the evaluation script](../test/trial/judge.py) supplied previously unseen random inputs to each test generator. It ran each input across four clock and initialisation settings, both on a shared bus with three simulated chips and on two bus segments with five chips including an inline relay. A pass required matching reports from every chip and the expected sigrok output from the wire trace.
+[The evaluation script](../test/trial/judge.py) tested new random inputs under four clock and initialisation settings. Each input ran on a shared bus with three chips and on two segments with five chips, including an inline relay. A pass required matching chip reports and the expected sigrok output.
 
 ## Results
 
@@ -26,13 +26,11 @@ After implementation, [the evaluation script](../test/trial/judge.py) supplied p
 
 The five programs and their [test definitions](../test/trial/) are part of the regular [regression suite](../test/run.py).
 
-## Interpretation
+## Coverage
 
-- The results measure program portability in simulation. They do not establish hardware interoperability or estimate the effort for a human developer.
-- The authors used the assembler and harness source alongside the manual. They also consulted the sigrok decoders when defining expected output, so a match checks consistency with those decoders.
-- Only the SDA2506 test verified traffic in both directions. The other decoders cover a single direction.
-- The SDA2506 implementation used secondary references because the original datasheet was unavailable.
-- The [audit script](../test/trial/audit.py) identifies tool calls and external references in session transcripts. The transcripts and isolated trial environments are not included in the repository.
+- The trial measured simulated behaviour. It did not measure hardware interoperability or human development time.
+- Expected output came from the same sigrok decoders used for validation. SDA2506 covered both directions and used secondary references. The other four tests covered one direction each.
+- The [audit script](../test/trial/audit.py) lists tool calls and external references. Session transcripts and isolated environments are outside the repository.
 
 ## Changes to the tools and manual
 

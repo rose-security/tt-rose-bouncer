@@ -1,6 +1,6 @@
 # Verification and layout reports
 
-These files record the tool output for the design. The [verification report](../VERIFICATION.md) explains the test conditions, coverage and remaining limitations. The [test guide](../../test/README.md) lists reproduction commands.
+[Test conditions and coverage](../VERIFICATION.md) · [Reproduction commands](../../test/README.md)
 
 | File | Source | Contents |
 |---|---|---|

@@ -1,14 +1,14 @@
 # Rose Bouncer design and verification
 
-A protocol emulator has to handle devices its designers have never seen. Rose Bouncer describes a transaction once and assigns each signal transition to an endpoint. Loading the same program with a different role turns a controller into a target, a listener or an inline filter.
+A Rose Bouncer program assigns each signal transition to an endpoint. The host selects which endpoint to emulate, or configures the core to listen or filter traffic between both endpoints.
 
-The filter introduces a timing constraint. A decision can prevent an operation only while the receiver still lacks information it needs to act. That point differs across protocols, so the design combines programmable cores with dedicated paths for SPI flash and Ethernet.
+Filtering must take effect before the receiver acts. For SPI flash commands, the deadline is the eighth clock pulse. For Ethernet, it is the minimum valid frame length. Dedicated paths handle both cases.
 
 [Architecture diagram](bouncer.svg) · [Specification](SPEC.md) · [Verification report](VERIFICATION.md) · [Use of AI](#use-of-ai)
 
 ## One program for four roles
 
-Consider a controller reading a bit from a peripheral. The following excerpt identifies the controller as `A` and the peripheral as `B`.
+In this example, controller `A` reads one bit from peripheral `B`.
 
 ```text
 edge A scl 0 @half
@@ -20,7 +20,7 @@ The controller lowers the clock at the specified time. The peripheral drives the
 
 The host selects the role, maps logical signals to physical pins and loads up to four rules per core. The program determines when to check a byte and assigns a tag such as `addr` or `data`. The host can change the permitted values without rewriting the protocol.
 
-This approach keeps the wire format in one place. It also requires precise rules for direction changes. On an open-drain bus, for example, a line takes time to rise after a device releases it. The inline core waits for the previous change to settle before accepting a new edge. The [instruction specification](SPEC.md#4-owners) defines these transitions.
+An open-drain line takes time to rise after a device releases it. The inline core waits for the previous change to settle before accepting a new edge. The [instruction specification](SPEC.md#4-owners) defines these transitions.
 
 ## Architecture choices
 
@@ -33,9 +33,9 @@ This approach keeps the wire format in one place. It also requires precise rules
 
 ### Extending the protocol set
 
-Of the 171 programs in the current suite, 130 were written after [the first RTL revision](https://github.com/rose-security/tt-rose-bouncer/commit/9493fb0047a746f4e8214cd3d71d4ec14e05c3fa). The [compatibility test](../test/old_chip.sh) pairs that revision with the current programs and test harness. All 220 configurations pass in simulation. The count includes variants of the same protocol.
+The [first RTL revision](https://github.com/rose-security/tt-rose-bouncer/commit/9493fb0047a746f4e8214cd3d71d4ec14e05c3fa) predates 130 of the 171 programs. It [passes all 220 configurations](../test/old_chip.sh) in simulation, including protocol variants.
 
-The [implementation trial](TRIAL.md) evaluated whether the published interfaces were sufficient to implement new protocols without the RTL or existing examples. All five programs passed the simulation checks. The trial also exposed gaps in the manual and assembler.
+In the [implementation trial](TRIAL.md), five new programs passed simulation without their authors consulting the RTL or existing examples. The trial led to fixes in the assembler and new examples in the manual.
 
 ## Where filtering takes effect
 
@@ -45,13 +45,11 @@ The [implementation trial](TRIAL.md) evaluated whether the published interfaces 
 
 **SPI flash.** The [dedicated gate](../src/bn_gate.v) works in the controller’s clock domain. It delays the outgoing clock long enough to check the command before the flash samples the eighth bit. The host configures a 256-bit command allowlist and can restrict the address ranges of up to four commands. The gate assumes a single data line and a compatible flash command set. See the [configuration constraints](SPEC.md#9-the-gate).
 
-**Ethernet.** Buffering a complete frame would increase latency. The RMII path forwards data between two PHYs with a five-cycle delay at 50 MHz. Sixteen rules can examine selected bytes in the first 59 bytes of the frame. A rejection terminates transmission before the minimum valid frame length. A receiver can observe the prefix and should discard the resulting short frame. The [Ethernet specification](SPEC.md#11-ethernet) describes the shared rule registers and receive buffers.
+**Ethernet.** The RMII path forwards data between two PHYs with a five-cycle delay at 50 MHz. Sixteen rules can examine selected bytes in the first 59 bytes of the frame. A rejection terminates transmission before the minimum valid frame length. A receiver can observe the prefix and should discard the resulting short frame. The [Ethernet specification](SPEC.md#11-ethernet) describes the shared rule registers and receive buffers.
 
 ## Flash gate verification
 
-The initial gate passed 14,000 random frames generated within normal timing limits. Formal analysis then found a case in which the gate and flash could sample different values. Replaying the resulting timing patterns in simulation confirmed the discrepancy. The property under test was that the flash must never receive a complete disallowed command, even when the input waveform violates normal SPI timing.
-
-The following changes address the seven cases identified during design and layout verification.
+The flash must never receive a complete denied command, even if the controller violates SPI timing. The initial gate passed 14,000 random frames within timing limits. Formal analysis exposed a waveform that let the gate and flash sample different values. Simulation reproduced the failure.
 
 | Failure mode | Design response |
 |---|---|
@@ -65,7 +63,7 @@ The following changes address the seven cases identified during design and layou
 
 The proof models time in discrete delay-cell steps. [Static timing checks](../tools/gate_sta.py) evaluate its 11 delay assumptions against the routed design at slow, typical and fast corners. Two assumptions failed in an intermediate layout that had passed routing and connectivity checks. Precomputing the decisions for both values of the final bit shortened the critical path. The [final report](results/gate_delays.txt) records the margin for each assumption.
 
-The revised gate also passed 24,000 adversarial RTL frames and 2,400 frames with post-layout delays. These tests measure what the flash model receives. The [verification report](VERIFICATION.md#4-flash-gate) specifies the model, timing assumptions and limits of the proof.
+The revised gate passed [24,000 adversarial RTL frames and 2,400 post-layout frames](VERIFICATION.md#4-flash-gate). The test checks what the flash model receives.
 
 ## Cross-checks and physical implementation
 
@@ -77,10 +75,10 @@ The revised gate also passed 24,000 adversarial RTL frames and 2,400 frames with
 
 ## Validation scope
 
-Results come from simulation, formal analysis and physical design tools. The design has not been tested on an FPGA or with physical peripherals. The SPI flash gate depends on process-specific delays. Board-level timing must also account for the pads, multiplexer and external device. The program guard checks integrity and structure. It does not authenticate the host. See [known limits](VERIFICATION.md#known-limits).
+The flash gate relies on IHP cell delays. Board timing must also include the pads, multiplexer and external device. The program guard checks integrity and structure without authenticating the host. See the [verification scope](VERIFICATION.md) and [operating limits](VERIFICATION.md#known-limits).
 
 ## Use of AI
 
-Three members of Rose Labs selected the goals, features and constraints and reviewed the results. Claude (Anthropic), running in Claude Code, generated the project’s original Verilog, protocol programs, software tools, tests, formal properties and initial documentation. Codex assisted with documentation editing. The implementation uses the [third-party components and settings credited in the repository](../README.md#license-and-attribution).
+Three Rose Labs team members set the design goals and constraints, chose features and reviewed results. Claude Code generated the original RTL, protocol programs, tools, tests, formal properties and documentation. Codex helped edit the documentation. See [third-party credits](../README.md#license-and-attribution).
 
-A separate Claude session implemented the initial C++ model from the specification under instructions to avoid consulting the RTL. Subsequent changes updated both implementations together, which limits their independence. The [verification report](VERIFICATION.md) describes the additional checks against wire traces, injected faults and physical timing. The [trial report](TRIAL.md) documents the separate sessions used to evaluate the programming interface.
+Separate AI sessions developed the [initial reference model](VERIFICATION.md#1-reference-model), [wire decoders](VERIFICATION.md#3-wire-decoding) and [trial programs](TRIAL.md).

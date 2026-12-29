@@ -2,11 +2,13 @@
 
 # Rose Bouncer
 
-Rose Bouncer is a programmable protocol emulator with hardware traffic filtering. A single program describes both ends of a bus transaction. The host selects a role for each core at load time, so the same binary can drive the bus, respond to a request, monitor traffic or filter transfers between two devices.
+**One program. Four roles. A programmable hardware firewall for protocols that don't exist yet.**
 
-The design targets the [Jane Street Protocol Emulator ASIC Competition](https://tinytapeout.com/competitions/jane-street-tt-protocol-emulator/) on Tiny Tapeout, using 8 × 4 tiles on IHP 130 nm SG13CMOS5L.
+**220 tested configurations · 171 programs · 4 programmable cores · 50 MHz SPI Flash Firewall · 100 Mbit/s Ethernet Firewall · [Formally verified flash protection](docs/VERIFICATION.md#4-flash-gate)**
 
-**Validation status** — Results cover RTL simulation, formal verification and post-layout analysis. FPGA and physical device testing remain open.
+Load the same binary as a controller, target, passive listener or inline filter. Update protocols and filtering rules over SPI.
+
+Designed for the [Jane Street Protocol Emulator ASIC Competition](https://tinytapeout.com/competitions/jane-street-tt-protocol-emulator/) on Tiny Tapeout · IHP 130 nm SG13CMOS5L · 8 × 4 tiles
 
 [Signal demo](https://rose-security.github.io/tt-rose-bouncer/) · [Design write-up](docs/WRITEUP.md) · [Programming guide](docs/PROGRAMMING.md) · [Verification results](docs/VERIFICATION.md)
 
@@ -16,11 +18,9 @@ The design targets the [Jane Street Protocol Emulator ASIC Competition](https://
 
 Each of the four cores holds up to 256 instructions. An instruction identifies which endpoint drives a signal. For example, `edge A scl 0` tells the controller to pull the clock low. A target or listener waits for that edge. An inline core observes it on the controller side and relays it to the target side.
 
-The [protocol suite](docs/LANGUAGES.md) covers **220 configurations from 171 programs**. Each ran in simulation on a shared bus and with an inline core between two bus segments. Of those programs, 130 were written after the first RTL revision. The [compatibility test](test/old_chip.sh) runs the current suite against that earlier hardware description.
+The [protocol suite](docs/LANGUAGES.md) runs on a shared bus and with an inline relay. All 130 programs added after the first RTL revision also [run on that revision](test/old_chip.sh) in simulation.
 
 ## Filtering behaviour
-
-The point at which a receiver acts determines where the filter must intervene.
 
 | Interface | Decision and effect |
 |---|---|
@@ -40,9 +40,11 @@ python3 test/t_first.py
 python3 test/t_manual.py
 ```
 
-The first test exercises the host interface and checks the register sequences in the [datasheet](docs/info.md). The second assembles the examples in the programming guide and checks the simulated waveform against the published trace. The [test guide](test/README.md) lists additional dependencies and commands.
+These tests check the host interface, [datasheet examples](docs/info.md) and [programming guide](docs/PROGRAMMING.md) waveforms. See the [test guide](test/README.md) for the full suite.
 
 ## Verification highlights
+
+Performance figures come from RTL simulation and post-layout analysis.
 
 | Check | Recorded result |
 |---|---|
@@ -55,11 +57,11 @@ The first test exercises the host interface and checks the register sequences in
 
 ## Documentation
 
-- [Architecture, design decisions and use of AI](docs/WRITEUP.md)
+- [Architecture and design decisions](docs/WRITEUP.md)
 - [Instruction set and register reference](docs/SPEC.md)
 - [Protocol programming guide](docs/PROGRAMMING.md) and [example programs](programs/)
 - [Protocol implementation trial](docs/TRIAL.md)
-- [Verification methods and limitations](docs/VERIFICATION.md) and [tool reports](docs/results/)
+- [Verification methods](docs/VERIFICATION.md) and [tool reports](docs/results/)
 - [RTL](src/), [assembler](tools/basm.py), [host library](host/bouncer.py), [reference model](model/), [simulation](sim/) and [formal verification](formal/)
 
 ## License and attribution

@@ -1,6 +1,6 @@
 # Verification report
 
-The results below cover simulation, formal verification and post-layout analysis. Interoperability with physical devices remains untested. The [test guide](../test/README.md) lists the commands and dependencies.
+Verification covers RTL simulation, formal analysis and post-layout timing. FPGA and physical peripheral tests are pending. [Test commands and dependencies](../test/README.md).
 
 | Check | Recorded result |
 |---|---|
@@ -16,7 +16,7 @@ The results below cover simulation, formal verification and post-layout analysis
 
 ## 1. Reference model
 
-[The C++ model](../model/model.hpp) implements the cores from the [specification](SPEC.md). A separate Claude session developed the initial model under instructions to work from the specification alone. Later revisions updated both the model and RTL together, limiting their independence. These revisions cover the settle rule, register 13, the SYS CRC step, sampled output pins, relayed STOP handling, strict timing, chained cores and guarded pins.
+A separate Claude session built the initial [C++ model](../model/model.hpp) from the [specification](SPEC.md) under instructions to exclude the RTL. Later updates to both implementations reduced their independence. These covered the settle rule, register 13, the SYS CRC step, sampled output pins, relayed STOP handling, strict timing, chained cores and guarded pins.
 
 [The comparison harness](../sim/cosim.cpp) generates random programs, pin inputs and host accesses. After each cycle it compares all pins, 51 registers per core and every entry in both queues. Instruction prefetch registers are excluded. The [recorded run](results/model.txt) covered 150,400 programs across 188 seeds. [Section 10 of the specification](SPEC.md#10-settled-questions) documents decisions prompted by discrepancies.
 
@@ -46,7 +46,7 @@ The 32 byte-stream checks leave higher-level framing and timing unverified by si
 
 **Program mutations.** `test/progmut.py` changes an edge, bit order, delay or checksum in the program used by all endpoints. Wire decoding detected 382 of 444 changes. Of the remaining 62, 23 extended permitted delays or timeouts and four were detected by another configuration. The other 35 affected levels outside the transfer, unused data, frame alignment within tolerance or unreachable instructions in the selected configuration.
 
-**Separately developed decoders.** Four AI sessions implemented the final 44 programs (64 configurations). Four other sessions received only protocol names and wire captures. They located format references and wrote `test/readers_*.py` without access to the programs. They were instructed to report discrepancies against the references. These readers cover 60 configurations. Dedicated sigrok decoders cover the other four.
+**Separately developed decoders.** Four AI sessions wrote the last 44 programs (64 configurations). Four others wrote `test/readers_*.py` from protocol names, published formats and wire captures, without access to the programs. These readers cover 60 configurations and dedicated sigrok decoders cover the other four.
 
 Of the first 58 configurations reviewed, 48 matched the reference format on the first pass. The other ten showed the following discrepancies.
 
