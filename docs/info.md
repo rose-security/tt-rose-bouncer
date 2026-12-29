@@ -1,55 +1,67 @@
 ## How it works
 
-**Rose Bouncer is a chip that speaks many wire languages, and can stand in the middle of a bus and stop messages that are not allowed.**
+Rose Bouncer emulates bus protocols and filters traffic. Each of its four cores runs a program of up to 256 instructions from private SRAM. The host assigns one of four roles when it loads the program.
 
-It has four small processors (cores). Each core runs one program of up to 256 instructions from its own SRAM. A program describes a language *once*, and the same program then plays every part:
-
-| Role | What the core does |
+| Role | Behaviour |
 |---|---|
-| A | starts the talking (controller, sender) |
-| B | answers (target, receiver) |
-| Listen | touches nothing and reports what both sides say |
-| Middle | joins two separate pieces of wire, passes everything on in both directions, and can stop a message |
+| A | Initiate the transfer as controller or sender. |
+| B | Respond as target or receiver. |
+| Listen | Observe both endpoints and report traffic without driving the bus. |
+| Middle | Relay traffic between two bus segments and apply filtering rules. |
 
-This works because every instruction names the *owner* of the action. `edge A scl 0` means "A pulls the clock low". On chip A it drives the wire. On chip B and on a listener it waits for that edge. In the middle it waits for the edge on one side and repeats it on the other side.
+A signal instruction identifies the endpoint that owns the action. For example, `edge A scl 0` drives the clock low on A. B and the listener wait for that edge. An inline core waits for the edge on the controller side and reproduces it on the target side.
 
-**Rules.** Each core has four rules: allow or deny, which kind of byte, a mask and a value. They are checked when a program reports a byte. A target uses them as its address filter. In the middle they are a firewall: for I2C the check happens when the target has only 7 of the 8 bits, so the forbidden byte never arrives complete. For languages with a select wire (SPI and its relatives) the hardware watches the select and clock wires all the time. A controller that breaks off a frame to confuse the firewall only cuts itself off.
+Each core supports four pins per side, an event timer, a configurable line-code table, bit stuffing, CRCs up to 32 bits, edge tracking, an eight-byte transmit queue and a 16-entry report queue.
 
-**The flash gate.** For fast SPI flash chips there is a second, separate path that does not use the cores. It works on the SPI controller's own clock. The 8th clock pulse of a forbidden command never reaches the flash, and the flash ignores a command of 7 bits. The gate and the flash read their data from the same latch, and a frame with spikes or bad timing is stopped, so a controller cannot trick the two into reading different commands. [This is proven](VERIFICATION.md#4-flash-gate) for every possible waveform. For chosen commands (for example "erase") it also checks the top 4 address bits, so a boot area can be made read-only. After power-up the gate is closed.
+**Filtering rules.** Each core has four rules. A rule specifies a byte tag, mask, value and allow or deny action. The program selects when to check a byte. A target can use the rules for address selection. An inline core can stop a transaction, with different effects depending on the bus.
 
-**Ethernet.** 100 Mbit/s over RMII (with a normal PHY chip such as the LAN8720) and 10 Mbit/s 10BASE-T (Manchester code made and read by the chip itself). The memories of cores that do not run hold the frames: up to 4 KB. 10BASE-T allows a clock error of 100 ppm. Tiny Tapeout measured 92 ppm on one demo board, and others will differ, so drive the clock pin from an oscillator with 60 MHz for it.
-With two PHYs the chip is an **Ethernet firewall**: frames pass from one side to the other in 100 ns, bit by bit, and up to 16 rules look at the first 59 bytes. A forbidden frame is cut off before it is 64 bytes long, so every network card throws it away.
+- On an I²C write, the relay can invert the final bit of a denied byte before the target samples it. On a read, the controller has already received the byte. The relay sends NACK and STOP to end the transfer.
+- On ordinary SPI, the target can receive a complete command before the core stops forwarding. Guarded pins detect unexpected clock and select transitions during a frame.
 
-**The guard.** Once it is armed, a core only starts if its program has the right checksum and a sound shape: no jump out of the program, no unknown instruction, a proper end. And a step that is marked `!` may never start late: if it does, the core lets go of all wires, stops, and tells the host.
+**SPI flash gate.** A dedicated path uses the controller’s clock. For a denied command, the gate suppresses the eighth pulse so the flash receives only seven bits. The host can also restrict address regions for up to four commands. The gate resets closed. The [formal analysis](VERIFICATION.md#4-flash-gate) describes the flash model, delay assumptions and supported timing.
 
-**Other parts.** Four pins per side and core, timer with a time base, line-code table (Manchester, NRZI, ...), bit stuffing, CRC up to 32 bits, edge tracking, taking over a bus to end a stopped transfer properly, an 8-byte send queue and a 16-entry report queue per core.
+**Ethernet.** The design supports 100 Mbit/s RMII with an external PHY and 10 Mbit/s 10BASE-T with on-chip Manchester encoding and decoding. Stopped cores can provide up to 4 KB of frame storage. For the default 10BASE-T configuration, use a 60 MHz oscillator within the 100 ppm clock tolerance.
 
-The full list of tested languages is in [LANGUAGES.md](LANGUAGES.md), the exact behaviour in [SPEC.md](SPEC.md), how to write a program in [PROGRAMMING.md](PROGRAMMING.md), and how it was tested in [VERIFICATION.md](VERIFICATION.md).
+With two RMII PHYs the filter forwards traffic in both directions with five clocks (100 ns) of pin-to-pin latency. Up to 16 rules inspect bytes 0–58. The filter truncates rejected frames before the 64-byte minimum. The receiver can observe the prefix and should discard the short frame.
+
+**Program guard and timing.** Once armed, the guard checks the program checksum, instruction encodings, jump destinations and termination before allowing a core to start. It does not authenticate the host. If an instruction marked `!` misses its deadline, the core releases the pins, stops and reports the error.
+
+See the [protocol table](LANGUAGES.md), [specification](SPEC.md), [programming guide](PROGRAMMING.md) and [verification report](VERIFICATION.md).
 
 ## How to test
 
-The host (for example the RP2350 on the demo board) talks to the chip over SPI mode 0 on `ui[0]` cs_n, `ui[1]` sck, `ui[2]` mosi and `uo[0]` miso. sck may be at most 1/8 of the chip clock. A transfer starts with 16 bits: write bit, 3 bits space, 12 bits address. Words of 32 bits follow. When reading, 8 empty bits come first.
+The host uses SPI mode 0 on `ui[0]` (cs_n), `ui[1]` (sck), `ui[2]` (mosi) and `uo[0]` (miso). The SPI clock must run at most one eighth as fast as the chip clock. Each transfer starts with a 16-bit header containing a write bit, a three-bit space and a 12-bit address. Data words are 32 bits. Reads include eight dummy bits before the data.
 
-The chip has no permanent memory. After a power-up, or after another design was selected on the board, reset it and load the programs again.
+Reset and reload the chip after power-up or after switching back from another design on the board.
 
-**The short way.** `host/bouncer.py` does all of this. It runs on the demo board (MicroPython) and on a PC.
+**UART loopback.** Assemble the program on a computer for a 60 MHz chip clock.
 
+```sh
+python3 tools/basm.py --json programs/uart.bn BAUD=115200 > uart.json
 ```
-python3 tools/basm.py --json programs/uart.bn BAUD=115200 > uart.json      # on the computer; chip clock 60 MHz
-```
+
+Copy `uart.json` and `host/bouncer.py` to the MicroPython board. Configure `spi` for mode 0 and `cs` as a chip-select output initially high. The example uses two cores on `uio[0]` and waits for both bytes to arrive.
+
 ```python
-chip = Bouncer(over_spi(spi, cs))        # a machine.SPI in mode 0 and a machine.Pin
-chip.load(0, uart, 'A', {'d': 0})        # core 0 sends, program pin d is uio[0]
-chip.load(1, uart, 'B', {'d': 0})        # core 1 receives on the same pin
+import json
+import time
+from bouncer import Bouncer, over_spi
+
+with open('uart.json') as source:
+    uart = json.load(source)
+chip = Bouncer(over_spi(spi, cs))
+chip.load(0, uart, 'A', {'d': 0})
+chip.load(1, uart, 'B', {'d': 0})
 chip.start(0, 1)
 chip.send(0, b'Hi')
-print(chip.receive(1))                   # [('data', 72, ''), ('data', 105, '')]
+time.sleep_ms(1)
+print(chip.receive(1))  # [('data', 72, ''), ('data', 105, '')]
 ```
 
-**The same by hand.** One line is one SPI transfer: space, address, words. All numbers are hexadecimal.
+**Register sequence.** Each line is one SPI transfer with the space, address and data words in hexadecimal.
 
 ```bouncer uart
-read  2 002 -> 424E4331          sign of life: "BNC1"
+read  2 002 -> 424E4331          device identifier "BNC1"
 write 0 000 PROGRAM              the words that basm.py prints, into core 0
 write 0 100 PROGRAM              and into core 1
 write 1 000 10 10 0 FFFF         core 0: role 0 (A), program pin 0 = uio[0], no second side, report everything
@@ -59,11 +71,11 @@ write 1 004 48                   send "H". It appears on uio[0]
 read  1 105 -> 80480000          core 1 has received it. Bit 31: there is a report, bits 27:24: its label (0 = data)
 ```
 
-The first number of a core's setup is `resting levels << 4 | role`: `basm.py` prints the levels as `idle`. A pin map has 5 bits per program pin: `10` hex switches it on, the low 4 bits choose the pin (0-7 `uio`, 8-15 reads `ui` and writes `uo`). Reports only appear for labels whose bit is set in the fourth word: after a reset none is.
+The first configuration word is `(idle << 4) | role`. The assembler supplies `idle`. Each program pin occupies five bits in the pin map. Bit 4 enables it and bits 3–0 select `uio` (0–7) or a `ui`/`uo` pair (8–15). The fourth word enables reports by tag. Reset disables all tags.
 
-`uo[1]` is high while any core has something to report.
+`uo[1]` goes high when a core has a pending report.
 
-**The flash gate**, all in space 2. Here only "read ID" (9F) and "erase sector" (20) may pass, and the erase not in the first MB:
+**Flash gate.** This example allows only Read ID (`0x9F`) and Sector Erase (`0x20`), with erase disabled in the first 1 MB. The gate registers use space 2.
 
 ```bouncer gate
 write 2 003 0                    gate closed
@@ -75,18 +87,23 @@ write 2 003 1                    filter on
 read  2 007 -> 0                 the log of commands: empty so far
 ```
 
-Send an Ethernet frame at 100 Mbit/s. The chip clock is the PHY's 50 MHz reference clock. All registers are in space 3:
+**Ethernet transmission.** Use the PHY’s 50 MHz reference as the chip clock for 100 Mbit/s RMII. Control registers use space 3.
 
-1. Keep the PHY in reset, write 1 to address 0 (mode RMII), then release the reset. Before that, the `tx_en` pin is high.
-2. Write the frame (60 bytes or more, without checksum) to space 0, four bytes per word, first byte on top. The cores that own these words must be stopped.
-3. Write `bytes << 16 | first word` to address 3. The chip adds preamble and checksum.
+1. Hold the PHY in reset, write 1 to address 0 to select RMII, then release reset. Until RMII is selected, `tx_en` is high.
+2. Stop the cores that own the frame memory. Write at least 60 bytes excluding the checksum to space 0, four bytes per word, most significant byte first.
+3. Write `(bytes << 16) | first_word` to address 3. The chip adds the preamble and checksum.
 
-Receive: write `last word << 16 | first word` to address 1 and 5 to address 0. `uo[1]` goes high when a frame is there. Address 2 holds the write pointer (bits 25:16) and the read pointer (bits 9:0). The first word of a frame holds its length.
+**Ethernet reception.** Write `(last_word << 16) | first_word` to address 1 and 5 to address 0. A pending frame raises `uo[1]`. Address 2 holds the write pointer in bits 25–16 and the read pointer in bits 9–0. The first word of each stored frame includes its length.
 
-Firewall between two PHYs: write rules to the cores (space 1, addresses 8-11), their window to space 3 address 5, and 9 to address 0. Example, no IPv6 from X to Y: rule `0x30FF86` in core 0 and window `0x4C` (direction X to Y, first byte 12).
+**Ethernet filtering.** Configure rules in space 1, addresses 8–11 of each core. Set the inspection window in space 3, address 5, then write 9 to space 3, address 0. For example, rule `0x30FF86` in core 0 with window `0x4C` rejects X-to-Y frames whose byte at offset 12 equals `0x86`. This includes untagged IPv6 (`0x86DD`) and any other frame with the same byte. The rule does not check byte 13.
 
-Guard: write the program and behind it its CRC-32, then `1 << 31 | core << 8 | words` to space 3 address 6. Bit `core` of the same address turns 1 if the program is good.
+**Program guard.** Write the program followed by its CRC-32. Write `(1 << 31) | (core << 8) | words` to space 3, address 6. Bit `core` in the same register indicates acceptance.
 
 ## External hardware
 
-None for the self test: the cores talk to each other over the `uio` pins. Open-drain buses (I2C, 1-Wire, CEC, ...) need a pull-up resistor, for example 4.7 kOhm to 3.3 V. Buses with their own voltages (CAN, RS-485, MIL-STD-1553, KNX, DALI, ...) need their usual transceiver. With the chip in the middle and rules in force, put a series resistor into data wires that both sides drive hard (SWD, C2, EnDat, SD card): after a block both can drive for a moment. A transceiver has two pins, TXD and RXD. Give the wire pin number 8 + k in the pin map, k from 3 to 7: `uo[k]` goes to TXD, RXD comes to `ui[k]`. For k = 4 to 7 set the flash gate to mode 2 first, so that the cores own these outputs. RS-485 needs a transceiver that finds the direction by itself. RS-232 needs a level shifter. 100 Mbit Ethernet needs one RMII PHY board (two for the firewall). 10BASE-T needs a transformer with its resistors for sending, and a comparator for receiving.
+The UART loopback uses the shared `uio` pin and requires no external peripheral.
+
+- Open-drain buses such as I²C, 1-Wire and CEC require a pull-up resistor, for example 4.7 kΩ to 3.3 V.
+- Inline filtering on shared push-pull data lines such as SWD, C2, EnDat and SD card requires a series resistor. Both endpoints may drive the line briefly after a block.
+- Use the appropriate transceiver for CAN, RS-485, MIL-STD-1553, KNX and DALI. For separate TXD and RXD, map the signal to pin `8 + k` with `k` from 3 to 7. Connect `uo[k]` to TXD and RXD to `ui[k]`. For `k` from 4 to 7, set the flash gate to mode 2 first to release the outputs. RS-485 requires automatic direction control. RS-232 requires a level shifter.
+- 100 Mbit/s Ethernet requires one RMII PHY, or two for inline filtering. 10BASE-T requires a transformer and termination resistors for transmission and a comparator for reception.
