@@ -14,7 +14,7 @@ This is the whole project in one scene. **Making a chip has become fast. Knowing
 
 ## 2. What is different in 2026
 
-All of the Verilog, the tests, the proofs, the tools and these texts were written by an AI (Claude). Nobody typed a line of code. The layout was made by the open-source tools of the contest.
+We let an AI do the work on purpose: we wanted to see what the new models can do in chip design, and where they fail. This page shows both. All of the Verilog, the tests, the proofs, the tools and these texts were written by the AI (Claude). Nobody typed a line of code. The layout was made by the open-source tools of the contest.
 
 | Step | Time |
 |---|---|

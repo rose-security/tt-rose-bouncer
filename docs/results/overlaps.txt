@@ -1,0 +1,6 @@
+ 190  Illegal overlap between obsm4 and metal4 (types do not connect)
+  52  inside u_cl.g_core[0].u_mem.sram (4.32 3.78 to 420.96 122.56 um)
+  42  inside u_cl.g_core[1].u_mem.sram (653.28 3.78 to 1069.92 122.56 um)
+  48  inside u_cl.g_core[2].u_mem.sram (1302.72 3.78 to 1719.36 122.56 um)
+  48  inside u_cl.g_core[3].u_mem.sram (1302.72 585.90 to 1719.36 704.68 um)
+   0  outside the SRAMs

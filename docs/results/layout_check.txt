@@ -1,0 +1,57 @@
+      timing__setup_vio__count 0, timing__hold_vio__count 0, route__drc_errors 0, design__lvs_error__count 0, antenna__violating__nets 0
+      setup 0.000 ns, hold 0.085 ns to spare in the worst corner
+ok    layout without violations
+ok    two clocks: 37 places where clocks meet, 0 bad
+ok    delays that the proof needs
+fast: one delay cell is 0.25 to 0.29 ns; the clock switch hears sck after 1.62 ns, the counters after 2.24 to 2.35 ns
+   ok  the data latch is closed (2 cells)                              0.25 of  0.50 ns
+   ok  its bit is judged (3 cells)                                     0.21 of  0.75 ns
+   ok  both, before the clock comes to the switch                      0.56 of  1.62 ns
+   ok  the check for a late bit is made (3 cells)                      0.47 of  0.75 ns
+   ok  a pulse closes the switch behind it (1 cell)                    0.10 of  0.25 ns
+   ok  a stopped frame closes the switch (3 cells)                     0.38 of  0.75 ns
+   ok  new counters are judged (8 cells)                               1.60 of  2.00 ns
+   ok  the counters are late (at most 4 cells)                         0.73 of  1.00 ns
+   ok  and not less than 2 cells                                       0.50 of  0.62 ns
+   ok  the pulse on the flash wire is seen before the counters move    1.96 of  2.24 ns
+   ok  mosi is not later than sck on the way out (1 cell)             -0.14 of  0.25 ns
+   what a flash bus gets longer by: sck 2.3 ns from pin to pin, the data coming back 1.0 ns
+typical: one delay cell is 0.36 to 0.43 ns; the clock switch hears sck after 2.35 ns, the counters after 3.26 to 3.39 ns
+   ok  the data latch is closed (2 cells)                              0.37 of  0.72 ns
+   ok  its bit is judged (3 cells)                                     0.32 of  1.08 ns
+   ok  both, before the clock comes to the switch                      0.79 of  2.35 ns
+   ok  the check for a late bit is made (3 cells)                      0.72 of  1.08 ns
+   ok  a pulse closes the switch behind it (1 cell)                    0.15 of  0.36 ns
+   ok  a stopped frame closes the switch (3 cells)                     0.57 of  1.08 ns
+   ok  new counters are judged (8 cells)                               2.43 of  2.88 ns
+   ok  the counters are late (at most 4 cells)                         1.04 of  1.44 ns
+   ok  and not less than 2 cells                                       0.72 of  0.91 ns
+   ok  the pulse on the flash wire is seen before the counters move    2.81 of  3.26 ns
+   ok  mosi is not later than sck on the way out (1 cell)             -0.21 of  0.36 ns
+   what a flash bus gets longer by: sck 3.4 ns from pin to pin, the data coming back 1.5 ns
+slow: one delay cell is 0.58 to 0.68 ns; the clock switch hears sck after 3.68 ns, the counters after 5.14 to 5.28 ns
+   ok  the data latch is closed (2 cells)                              0.56 of  1.16 ns
+   ok  its bit is judged (3 cells)                                     0.51 of  1.74 ns
+   ok  both, before the clock comes to the switch                      1.17 of  3.68 ns
+   ok  the check for a late bit is made (3 cells)                      1.16 of  1.74 ns
+   ok  a pulse closes the switch behind it (1 cell)                    0.23 of  0.58 ns
+   ok  a stopped frame closes the switch (3 cells)                     0.90 of  1.74 ns
+   ok  new counters are judged (8 cells)                               3.83 of  4.64 ns
+   ok  the counters are late (at most 4 cells)                         1.60 of  2.32 ns
+   ok  and not less than 2 cells                                       1.16 of  1.46 ns
+   ok  the pulse on the flash wire is seen before the counters move    4.34 of  5.14 ns
+   ok  mosi is not later than sck on the way out (1 cell)             -0.33 of  0.58 ns
+   what a flash bus gets longer by: sck 5.3 ns from pin to pin, the data coming back 2.4 ns
+ok    power reaches every cell and SRAM: 0 problems
+skip  Tiny Tapeout test on the netlist (no cocotb here)
+ok    hostile controller, nom_slow_1p08V_125C
+      400 frames, 50 of them legal: 0 wrong, flash broken into 0 times
+      400 frames, 41 of them legal: 0 wrong, flash broken into 0 times
+ok    hostile controller, nom_typ_1p20V_25C
+      400 frames, 50 of them legal: 0 wrong, flash broken into 0 times
+      400 frames, 41 of them legal: 0 wrong, flash broken into 0 times
+ok    hostile controller, nom_fast_1p32V_m40C
+      400 frames, 50 of them legal: 0 wrong, flash broken into 0 times
+      400 frames, 41 of them legal: 0 wrong, flash broken into 0 times
+test/layout.sh runs/wokwi 400  3139.43s user 17.34s system 189% cpu 27:50.16 total
+exit 0

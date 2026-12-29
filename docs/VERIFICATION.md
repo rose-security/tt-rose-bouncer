@@ -26,7 +26,7 @@ Where the two differed, the spec was unclear or one side was wrong. The answers 
 
 `test/run.py` puts complete chips on a simulated board. They are only used through their pins, like the real chip.
 
-- Every chip has its own clock. The clocks differ by up to 1 % and are not in phase. Only the servo test uses crystal-accurate clocks, because there the length of the pulse is the message.
+- Every chip has its own clock. The clocks differ by up to 1 % and are not in phase. 12 setups use crystal-accurate clocks (50 ppm or less from the right value): servo, RC PPM and the distance sensor, because there the length of a pulse is the message, and nine that need it by their standard, such as Bluetooth, Mode S and ARINC 717.
 - Every chip starts with random values in all registers and memories. `SEED=7` picks other start values, other clock errors (up to 0.5 % each way) and other phases. The final programs passed 5 such runs over all setups. The 12 runs before them found two bugs in programs (see the table below).
 - Open-drain wires rise slowly (up to 10 us for DALI).
 - Two chips that drive a wire against each other are an error ("wire fight").
@@ -262,6 +262,8 @@ The numbers are from Tiny Tapeout's own flow on our computer (67 minutes). [GitH
 | Hold, worst corner | 0.08 ns to spare, after 0.25 ns safety for clock uncertainty |
 | Routing errors, LVS errors, antenna errors | 0, 0, 0 |
 | Power | Reaches all 174,814 supply pins of the cells and all 4 SRAMs, and the two supplies touch nowhere (`tools/power_check.py`). The layout tool itself counts 424 "power grid violations": it counts before the step that puts the power stripes over the SRAMs. The same check on that earlier layout finds the SRAMs without power, as it should |
+| Overlaps | Magic counts 190 "illegal overlaps". All lie inside the four SRAMs, where the added power stripes cross them ([overlaps.txt](results/overlaps.txt), `tools/overlaps.py`) |
+| Errors that do not stop the build | the 424 and the 190 above: `ERROR_ON_PDN_VIOLATIONS` and `ERROR_ON_ILLEGAL_OVERLAPS` are off in `src/config.json`. Magic's DRC is off too, the precheck uses KLayout's |
 | Tiny Tapeout precheck | 10 of 10 checks pass, KLayout DRC included |
 | Slow edges | 28 pins are over the tool's limit of 0.75 ns, the worst is the flash clock output with 1.4 ns. The timing numbers above include them |
 | Estimated power | 33 mW at 80 MHz (tool default activity) |
