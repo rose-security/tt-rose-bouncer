@@ -1,0 +1,54 @@
+; DCC model railway track signal: a 1 is 58 us high + 58 us low, a 0 is 100 us + 100 us. The timer counts microseconds.
+; A's queue: bytes, the last one (the XOR check) with select 1. The program makes the preamble and the framing bits.
+.name Square wave
+.pins d
+.pre CLK/2000000-1              ; half microseconds
+.line table=0x0F0F
+.tag data 0
+.tag end 1
+.timeout 12000 all              ; a stretched zero lasts up to 9.9 ms
+        drv A d 0
+start:  sys frame
+        jnot roleA rx
+        set l0 15               ; preamble: ones, then a 0
+p:      edge A d 1 @58
+        edge A d 0 @58 loop l0 p
+i:      jif txne go             ; the track never rests: more ones until the host has a packet
+        edge A d 1 @58
+        edge A d 0 @58
+        jmp i
+go:     load A fifo
+        edge A d 1 @58
+        edge A d 0 @100
+        edge A d 1 @100
+        jmp by
+rx:     set l0 10               ; receivers want at least 10 ones
+r:      edge A d 1 idle
+        edge A d 0
+        jif long@79 rx
+        loop l0 r
+q:      edge A d 1
+        edge A d 0
+        jnot long@79 q
+        edge A d 1
+by:     set l0 8
+b:      bit A:d line=0 @58      ; T = 0 is the rising edge. A 1 falls here
+        get A:d line=0 last @79
+        jr r0 1 1 one
+        edge A d 0 @100
+        edge A d 1 @100
+        jmp n
+one:    edge A d 0 keep
+        edge A d 1 @116
+n:      loop l0 b
+        push r0 tag=data
+        jnot roleA f
+        jif sel0 last
+f:      edge A d 0 @100         ; framing bit: 0 = one more byte, 1 = end
+        jnot long@79 fin
+        edge A d 1 @100
+        load A fifo wait
+        jmp by
+last:   edge A d 0 @58
+fin:    push imm=0 tag=end
+        jmp start

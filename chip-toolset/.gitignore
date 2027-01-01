@@ -1,0 +1,6 @@
+# logs and caches that every run makes again
+.loop/
+__pycache__/
+*.pyc
+exam-results.json
+frozen.json

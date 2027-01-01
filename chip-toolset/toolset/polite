@@ -1,0 +1,6 @@
+#!/bin/sh
+# polite COMMAND ...    a test that gives way to the layout. The layout splits its work over many processors and waits for the slowest one:
+# measured with 30 busy tests beside it, the placement needed 349 s instead of 11. With polite tests 8.5 s.   SPDX-License-Identifier: Apache-2.0
+[ -n "$CHIP_POLITE" ] && exec "$@"; export CHIP_POLITE=1
+command -v taskpolicy > /dev/null && exec taskpolicy -c utility "$@"      # macOS
+exec nice -n 15 "$@"

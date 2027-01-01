@@ -1,0 +1,23 @@
+{
+ "steps": [
+  {
+   "name": "lint",
+   "level": 1,
+   "run": "verilator --lint-only -Wall -Wno-DECLFILENAME --top-module tt_um_cmos5l_sram_demo src/*.v",
+   "reads": [
+    "src/*.v"
+   ]
+  },
+  {
+   "name": "layout",
+   "level": 9,
+   "run": "python3 $TOOLSET/lay.py look . loop",
+   "reads": [
+    "src/*",
+    "info.yaml"
+   ],
+   "background": true,
+   "minutes": 20
+  }
+ ]
+}
