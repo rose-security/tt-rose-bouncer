@@ -1,0 +1,11 @@
+project:
+  title:        "Echo"
+  author:       ""
+  description:  "every output shows an input"
+  language:     "Verilog"
+  clock_hz:     50000000
+  tiles: "1x1"
+  top_module:  "tt_um_echo"
+  source_files:
+    - "top.v"
+yaml_version: 6

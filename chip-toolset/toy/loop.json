@@ -1,0 +1,95 @@
+{
+ "steps": [
+  {
+   "name": "lint",
+   "level": 1,
+   "run": "verilator --lint-only -Wall -Wno-DECLFILENAME --top-module tt_um_toy src/toy.v",
+   "reads": [
+    "src/*.v"
+   ]
+  },
+  {
+   "name": "random1",
+   "level": 2,
+   "run": "test/run.sh 1",
+   "reads": [
+    "src/*.v",
+    "test/*"
+   ]
+  },
+  {
+   "name": "random2",
+   "level": 2,
+   "run": "test/run.sh 2",
+   "reads": [
+    "src/*.v",
+    "test/*"
+   ]
+  },
+  {
+   "name": "random3",
+   "level": 2,
+   "run": "test/run.sh 3",
+   "reads": [
+    "src/*.v",
+    "test/*"
+   ]
+  },
+  {
+   "name": "random4",
+   "level": 2,
+   "run": "test/run.sh 4",
+   "reads": [
+    "src/*.v",
+    "test/*"
+   ]
+  },
+  {
+   "name": "random5",
+   "level": 2,
+   "run": "test/run.sh 5",
+   "reads": [
+    "src/*.v",
+    "test/*"
+   ]
+  },
+  {
+   "name": "random6",
+   "level": 2,
+   "run": "test/run.sh 6",
+   "reads": [
+    "src/*.v",
+    "test/*"
+   ]
+  },
+  {
+   "name": "random7",
+   "level": 2,
+   "run": "test/run.sh 7",
+   "reads": [
+    "src/*.v",
+    "test/*"
+   ]
+  },
+  {
+   "name": "random8",
+   "level": 2,
+   "run": "test/run.sh 8",
+   "reads": [
+    "src/*.v",
+    "test/*"
+   ]
+  },
+  {
+   "name": "layout",
+   "level": 9,
+   "run": "python3 $TOOLSET/lay.py look .",
+   "reads": [
+    "src/*",
+    "info.yaml"
+   ],
+   "background": true,
+   "minutes": 15
+  }
+ ]
+}

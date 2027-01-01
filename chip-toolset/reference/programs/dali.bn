@@ -1,0 +1,49 @@
+; DALI lighting bus: 1200 bit/s Manchester. A sends 16 bits, B may answer 8 bits. The timer counts microseconds.
+; A's queue: address, command. B's queue: answers (empty = no answer).
+.name DALI
+.pins d
+.od d
+.idle1 d
+.pre CLK/1000000-1
+.line table=0x2121              ; 1 = low high, 0 = high low
+.time h = 416
+.time h15 = 625
+.time h2 = 833
+.time gap = 5000
+.timeout 9500
+.tag addr 0
+.tag cmd 1
+.tag answer 2
+start:  sys frame
+        load A fifo wait
+        edge A d 0 @gap         ; start bit = 1
+        edge A d 1 @h
+        tick @h
+        set l1 2
+by:     set l0 8
+b:      bit A:d line=0
+        get A:d line=0 @h/2
+        bit A:d line=1 @h
+        get A:d line=1 last @h15
+        tick @h2 loop l0 b
+        jlast l1 second
+        push r0 tag=addr
+        load A fifo wait
+        loop l1 by
+second: push r0 tag=cmd
+        drv A d 1
+        tick @h2                ; stop bits: the line is high again
+        tick @h2
+        edge B d 0 rdy tmo @gap ; an answer, or silence until the timeout
+        edge B d 1 @h
+        tick @h
+        load B fifo else=0xFF
+        set l0 8
+c:      bit B:d line=0
+        get B:d line=0 @h/2
+        bit B:d line=1 @h
+        get B:d line=1 last @h15
+        tick @h2 loop l0 c
+        edge B d 1              ; the wire rises slowly: after a last bit 0 it is still low here, and that is no new start bit
+        push r1 tag=answer
+        jmp start
